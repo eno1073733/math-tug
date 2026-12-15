@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>數學拔河競賽 - 教師端</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <!-- 注音字體：芫荽注音（Bpmf Iansui，SIL OFL 開源授權），國字旁自動顯示注音 -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/bpmf-iansui/index.css">
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #e0f7fa; margin: 0; padding: 0; text-align: center; overflow-x: hidden; }
+        .header-panel { background: #ffffff; padding: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .header-panel h2 { margin: 0 0 10px 0; color: #333; }
+        .connection-code { font-size: 32px; color: #e91e63; font-weight: bold; letter-spacing: 2px; display: inline-block; padding: 5px 15px; background: #f8bbd0; border-radius: 10px; }
+        
+        #game-scene { position: relative; width: 90%; max-width: 1000px; height: 300px; margin: 20px auto; background: linear-gradient(to bottom, #87CEEB 0%, #87CEEB 60%, #90EE90 60%, #90EE90 100%); border-radius: 15px; border: 4px solid #fff; box-shadow: 0 8px 16px rgba(0,0,0,0.2); overflow: hidden; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; }
+        
+        .team-character { font-size: 80px; z-index: 10; transition: transform 0.3s; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }
+        .team-info-box { background: rgba(255,255,255,0.9); padding: 5px 15px; border-radius: 10px; font-weight: bold; font-size: 18px; margin-top: -10px; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+        .team-container { display: flex; flex-direction: column; align-items: center; z-index: 10; width: 150px; }
+        
+        #rope-container { position: absolute; top: 55%; left: 10%; right: 10%; height: 10px; background: #8B4513; border-top: 2px solid #A0522D; border-bottom: 2px solid #5C3A21; z-index: 5; display: flex; justify-content: center; align-items: center; }
+        #rope-mark { position: absolute; left: 50%; font-size: 40px; transform: translate(-50%, -20%); transition: left 0.5s cubic-bezier(0.25, 0.8, 0.25, 1); z-index: 6; text-shadow: 0 2px 4px rgba(0,0,0,0.4); }
+        
+        @keyframes pullLeft { 0% { transform: translateX(0) rotate(0deg); } 50% { transform: translateX(-15px) rotate(-10deg); } 100% { transform: translateX(0) rotate(0deg); } }
+        @keyframes pullRight { 0% { transform: translateX(0) rotate(0deg); } 50% { transform: translateX(15px) rotate(10deg); } 100% { transform: translateX(0) rotate(0deg); } }
+        .pulling-left { animation: pullLeft 0.5s ease-in-out; }
+        .pulling-right { animation: pullRight 0.5s ease-in-out; }
+
+        .dashboard { width: 90%; max-width: 1000px; margin: auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); display: flex; gap: 20px; flex-wrap: wrap; }
+        
+        .main-panel { flex: 2; min-width: 400px; }
+        .side-panel { flex: 1; min-width: 250px; background: #f8f9fa; border: 2px solid #dee2e6; border-radius: 10px; padding: 15px; text-align: left; }
+        
+        .cheer-list-title { color: #856404; font-size: 20px; font-weight: bold; margin-bottom: 10px; border-bottom: 2px solid #ffe8a1; padding-bottom: 5px; }
+        .cheer-tag { background: #fff3cd; color: #856404; padding: 5px 10px; border-radius: 5px; font-weight: bold; font-size: 16px; border: 1px solid #ffe8a1; margin-bottom: 8px; }
+        
+        .pending-list-title { color: #004085; font-size: 20px; font-weight: bold; margin-bottom: 10px; border-bottom: 2px solid #b8daff; padding-bottom: 5px; }
+        .pending-tag { background: #cce5ff; color: #004085; padding: 5px 10px; border-radius: 5px; font-weight: bold; font-size: 16px; border: 1px solid #b8daff; margin-bottom: 8px; }
+
+        .btn { padding: 12px 24px; font-size: 18px; cursor: pointer; background-color: #007bff; color: white; border: none; border-radius: 8px; font-weight: bold; }
+        .btn:hover { background-color: #0056b3; }
+        .btn:disabled { background-color: #cccccc; cursor: not-allowed; }
+        .btn-end { background-color: #ff9800; }
+        
+        .file-upload-wrapper { display: inline-block; position: relative; overflow: hidden; }
+        .file-upload-wrapper input[type="file"] { position: absolute; left: 0; top: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+        
+        #status-bar { margin: 15px 0; font-size: 22px; color: #444; font-weight: bold; background: #fff3cd; padding: 12px; border-radius: 5px; }
+        #current-question { font-family: 'Bpmf Iansui', '微軟正黑體', sans-serif; font-size: 40px; line-height: 1.9; color: #d32f2f; margin: 15px 0; }
+        #progress-bar { font-size: 18px; font-weight: bold; color: #007bff; margin-bottom: 10px; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { border: 1px solid #dee2e6; padding: 10px; text-align: center; }
+        th { background-color: #f1f3f5; }
+
+        #celebration-screen { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 9999; flex-direction: column; justify-content: center; align-items: center; color: white; }
+        #winner-icon { font-size: 150px; margin-bottom: 20px; animation: bounce 1s infinite alternate; }
+        #winner-text { font-size: 60px; font-weight: bold; text-shadow: 0 4px 8px rgba(0,0,0,0.5); color: #FFD700; }
+        @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-30px); } }
+    </style>
+</head>
+<body>
+
+    <div class="header-panel">
+        <h2>數學拔河競賽 - 遊戲大廳</h2>
+        <div>連線代碼：<span class="connection-code" id="room-id">產生中...</span></div>
+        <div style="margin-top: 15px; display: flex; justify-content: center; gap: 15px; align-items: center;">
+            <div class="file-upload-wrapper" id="upload-wrapper">
+                <button class="btn" id="fake-upload-btn" style="background:#17a2b8;">📁 選擇題庫 (CSV)</button>
+                <input type="file" id="csv-upload" accept=".csv">
+            </div>
+            <button class="btn btn-end" onclick="endGameAndShowWinner()">🏆 結束遊戲與結算</button>
+        </div>
+    </div>
+
+    <div id="game-scene">
+        <div class="team-container" id="team-a-box">
+            <div class="team-character" id="char-a">🐻</div>
+            <div class="team-info-box" style="color: #007bff;">熊熊隊 <br> <span id="rate-a">0</span>%</div>
+        </div>
+        <div id="rope-container">
+            <div id="rope-mark">🎀</div>
+        </div>
+        <div class="team-container" id="team-b-box">
+            <div class="team-character" id="char-b">🐰</div>
+            <div class="team-info-box" style="color: #e83e8c;">兔兔隊 <br> <span id="rate-b">0</span>%</div>
+        </div>
+    </div>
+
+    <div class="dashboard">
+        <div class="main-panel">
+            <div id="status-bar">📌 請先點擊上方按鈕上傳 CSV 題庫。</div>
+            <div id="current-question">等待發布題目...</div>
+            <div id="progress-bar"></div>
+            
+            <table>
+                <thead>
+                    <tr><th>學生姓名</th><th>所屬隊伍</th><th>作答狀態</th></tr>
+                </thead>
+                <tbody id="student-list"></tbody>
+            </table>
+        </div>
+
+        <div class="side-panel">
+            <div class="pending-list-title">⏳ 思考中名單</div>
+            <div id="pending-students">
+                <div style="color:#999; font-size: 14px;">無</div>
+            </div>
+            
+            <div class="cheer-list-title" style="margin-top: 20px;">💡 學習加油區</div>
+            <div id="cheer-students">
+                <div style="color:#999; font-size: 14px;">本題尚未有需要協助的學生</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="celebration-screen">
+        <div id="winner-icon">🏆</div>
+        <div id="winner-text">獲勝隊伍計算中...</div>
+        <button class="btn" onclick="closeCelebration()" style="margin-top: 30px; font-size: 24px;">關閉視窗</button>
+    </div>
+
+    <script>
+        let peer;
+        let questions = [];
+        let currentQIndex = -1;
+        let connections = [];
+        let globalStats = { A: { correct: 0, total: 0 }, B: { correct: 0, total: 0 } };
+        let currentStats = { A: { correct: 0, total: 0 }, B: { correct: 0, total: 0 } };
+        
+        let pendingStudents = [];
+        let cheerStudents = [];
+        
+        const prefix = "math-game-";
+        let gameState = 'uploading'; 
+
+        function initializePeer() {
+            const randomNum = Math.floor(10000 + Math.random() * 90000).toString();
+            const fullId = prefix + randomNum;
+            
+            peer = new Peer(fullId);
+            peer.on('open', id => { document.getElementById('room-id').innerText = randomNum; });
+            peer.on('error', err => {
+                if (err.type === 'unavailable-id') initializePeer();
+                else console.error(err);
+            });
+            peer.on('connection', conn => {
+                conn.on('data', data => {
+                    if (data.type === 'join') {
+                        connections = connections.filter(c => c.name !== data.name);
+                        connections.push({ conn: conn, name: data.name, team: data.team });
+                        updateStudentList();
+                        if(gameState === 'waiting_answers') updateProgress();
+                    } else if (data.type === 'answer') {
+                        handleAnswer(data.name, data.team, data.correct);
+                    }
+                });
+            });
+        }
+        initializePeer();
+
+        document.getElementById('csv-upload').addEventListener('change', (e) => {
+            Papa.parse(e.target.files[0], {
+                header: true, skipEmptyLines: true,
+                transformHeader: h => h.trim().replace(/^﻿/, ''), 
+                complete: function(results) {
+                    questions = results.data.map(q => {
+                        let cleanQ = {};
+                        for(let key in q) cleanQ[key] = q[key] ? q[key].toString().trim() : "";
+                        return cleanQ;
+                    });
+                    
+                    document.getElementById('status-bar').innerText = "✅ 題庫載入完成！請按【空白鍵】發布第一題。";
+                    gameState = 'ready_for_next';
+                    
+                    const fakeBtn = document.getElementById('fake-upload-btn');
+                    fakeBtn.innerText = "✅ 題庫已上傳";
+                    fakeBtn.style.backgroundColor = "#28a745";
+                    document.getElementById('csv-upload').disabled = true;
+                    e.target.blur(); 
+                }
+            });
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault(); 
+                if (gameState === 'ready_for_next') {
+                    if (currentQIndex < questions.length - 1) {
+                        currentQIndex++;
+                        broadcastQuestion();
+                    } else {
+                        document.getElementById('status-bar').innerText = "📌 題目已全部發布完畢！請點擊右上方結算。";
+                    }
+                } 
+                else if (gameState === 'waiting_answers') {
+                    document.getElementById('status-bar').innerText = "📌 本題已結算結束。請按【空白鍵】發布下一題。";
+                    resetQuestionStatus();
+                }
+            }
+        });
+
+        function broadcastQuestion() {
+            gameState = 'waiting_answers';
+            const q = questions[currentQIndex];
+            document.getElementById('current-question').innerText = "Q" + (currentQIndex + 1) + ": " + q['題目'];
+            document.getElementById('status-bar').innerText = "📌 作答進行中。全員作答完畢後，請按【空白鍵】結算並準備下一題。";
+            
+            cheerStudents = [];
+            pendingStudents = connections.map(c => ({name: c.name, team: c.team}));
+            renderSidePanels();
+            updateProgress();
+
+            currentStats = { A: { correct: 0, total: 0 }, B: { correct: 0, total: 0 } };
+            
+            connections.forEach(student => {
+                if(student.conn && student.conn.open) {
+                    student.conn.send({
+                        type: 'question',
+                        data: { q: q['題目'], options: { A: q['選項A'], B: q['選項B'], C: q['選項C'], D: q['選項D'] }, ans: q['解答'] }
+                    });
+                }
+            });
+            updateStudentList(true);
+        }
+
+        function handleAnswer(name, team, isCorrect) {
+            currentStats[team].total++;
+            globalStats[team].total++;
+            
+            pendingStudents = pendingStudents.filter(s => s.name !== name);
+
+            if (isCorrect) {
+                currentStats[team].correct++;
+                globalStats[team].correct++;
+                const charEl = document.getElementById(team === 'A' ? 'char-a' : 'char-b');
+                charEl.classList.remove(team === 'A' ? 'pulling-left' : 'pulling-right');
+                void charEl.offsetWidth; 
+                charEl.classList.add(team === 'A' ? 'pulling-left' : 'pulling-right');
+            } else {
+                cheerStudents.push({name: name, team: team});
+            }
+            
+            renderSidePanels();
+            updateRope();
+            updateProgress();
+            updateStudentList(true);
+        }
+
+        function renderSidePanels() {
+            const cheerContainer = document.getElementById('cheer-students');
+            if (cheerStudents.length === 0) {
+                cheerContainer.innerHTML = '<div style="color:#999; font-size: 14px;">本題皆已掌握</div>';
+            } else {
+                cheerContainer.innerHTML = cheerStudents.map(s => `<div class="cheer-tag">${s.team === 'A' ? '🐻' : '🐰'} ${s.name}</div>`).join('');
+            }
+
+            const pendingContainer = document.getElementById('pending-students');
+            if (pendingStudents.length === 0) {
+                pendingContainer.innerHTML = '<div style="color:#999; font-size: 14px;">全員皆已送出</div>';
+            } else {
+                pendingContainer.innerHTML = pendingStudents.map(s => `<div class="pending-tag">${s.team === 'A' ? '🐻' : '🐰'} ${s.name}</div>`).join('');
+            }
+        }
+
+        function updateProgress() {
+            const total = connections.length;
+            const answered = total - pendingStudents.length;
+            document.getElementById('progress-bar').innerText = `作答進度：${answered} / ${total} 人`;
+        }
+
+        function updateRope() {
+            const rateA = currentStats.A.total > 0 ? (currentStats.A.correct / currentStats.A.total) * 100 : 0;
+            const rateB = currentStats.B.total > 0 ? (currentStats.B.correct / currentStats.B.total) * 100 : 0;
+            document.getElementById('rate-a').innerText = rateA.toFixed(1);
+            document.getElementById('rate-b').innerText = rateB.toFixed(1);
+            
+            const diff = rateA - rateB;
+            const position = 50 - (diff / 2); 
+            document.getElementById('rope-mark').style.left = Math.max(10, Math.min(90, position)) + '%';
+        }
+
+        function updateStudentList(isAnsweringPhase = false) {
+            const tbody = document.getElementById('student-list');
+            tbody.innerHTML = '';
+            connections.forEach(s => {
+                let statusText = '等待發布';
+                let bgStyle = '';
+                
+                if (isAnsweringPhase) {
+                    const isPending = pendingStudents.some(p => p.name === s.name);
+                    if (isPending) {
+                        statusText = '⏳ 思考中...';
+                        bgStyle = 'background-color: #fff3cd; color: #856404;';
+                    } else {
+                        statusText = '✅ 已送出';
+                        bgStyle = 'background-color: #d4edda; color: #155724; font-weight: bold;';
+                    }
+                }
+
+                tbody.innerHTML += `<tr id="student-${s.name}">
+                    <td>${s.name}</td>
+                    <td>${s.team === 'A' ? '🐻 熊熊隊' : '🐰 兔兔隊'}</td>
+                    <td style="${bgStyle}">${statusText}</td>
+                </tr>`;
+            });
+        }
+
+        function resetQuestionStatus() {
+            gameState = 'ready_for_next';
+            pendingStudents = [];
+            cheerStudents = [];
+            renderSidePanels();
+            updateStudentList(false);
+            document.getElementById('progress-bar').innerText = '';
+            document.getElementById('rope-mark').style.left = '50%';
+        }
+
+        function endGameAndShowWinner() {
+            const rateA = globalStats.A.total > 0 ? (globalStats.A.correct / globalStats.A.total) * 100 : 0;
+            const rateB = globalStats.B.total > 0 ? (globalStats.B.correct / globalStats.B.total) * 100 : 0;
+            
+            let winnerIcon = '🤝';
+            let winnerText = '雙方平手！';
+            
+            if (rateA > rateB) {
+                winnerIcon = '🐻';
+                winnerText = `恭喜 熊熊隊 獲勝！<br><span style="font-size:30px">總正確率: ${rateA.toFixed(1)}%</span>`;
+            } else if (rateB > rateA) {
+                winnerIcon = '🐰';
+                winnerText = `恭喜 兔兔隊 獲勝！<br><span style="font-size:30px">總正確率: ${rateB.toFixed(1)}%</span>`;
+            }
+
+            document.getElementById('winner-icon').innerText = winnerIcon;
+            document.getElementById('winner-text').innerHTML = winnerText;
+            document.getElementById('celebration-screen').style.display = 'flex';
+        }
+
+        function closeCelebration() {
+            document.getElementById('celebration-screen').style.display = 'none';
+        }
+    </script>
+</body>
+</html>
