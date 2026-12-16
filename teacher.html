@@ -135,16 +135,45 @@
         const prefix = "math-game-";
         let gameState = 'uploading'; 
 
+        function setRoomStatus(text, color) {
+            const el = document.getElementById('room-id');
+            el.innerText = text;
+            el.style.color = color || '#e91e63';
+        }
+
         function initializePeer() {
             const randomNum = Math.floor(10000 + Math.random() * 90000).toString();
             const fullId = prefix + randomNum;
-            
+
+            if (peer && !peer.destroyed) peer.destroy();
             peer = new Peer(fullId);
-            peer.on('open', id => { document.getElementById('room-id').innerText = randomNum; });
-            peer.on('error', err => {
-                if (err.type === 'unavailable-id') initializePeer();
-                else console.error(err);
+            setRoomStatus('產生中...');
+
+            // 修正 1：15 秒內拿不到代碼，就在畫面上說明原因
+            const openTimer = setTimeout(() => {
+                if (!peer.open) setRoomStatus('連不上連線伺服器，請檢查網路後重新整理', '#c62828');
+            }, 15000);
+
+            peer.on('open', id => {
+                clearTimeout(openTimer);
+                setRoomStatus(randomNum);
             });
+
+            // 修正 2：連線伺服器中斷時自動重連，代碼維持不變，學生不用重輸
+            peer.on('disconnected', () => {
+                setRoomStatus(randomNum + '（重新連線中...）', '#e65100');
+                setTimeout(() => { if (!peer.destroyed) peer.reconnect(); }, 1000);
+            });
+
+            peer.on('error', err => {
+                console.error(err);
+                if (err.type === 'unavailable-id') {
+                    initializePeer();
+                } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'socket-closed') {
+                    setRoomStatus('網路連線有問題，請檢查網路', '#c62828');
+                }
+            });
+
             peer.on('connection', conn => {
                 conn.on('data', data => {
                     if (data.type === 'join') {
@@ -158,6 +187,12 @@
                 });
             });
         }
+
+        // 修正 3：不小心按到重新整理或關閉分頁時先提醒，因為重新整理會換一組新代碼
+        window.addEventListener('beforeunload', e => {
+            if (connections.length > 0) { e.preventDefault(); e.returnValue = ''; }
+        });
+
         initializePeer();
 
         document.getElementById('csv-upload').addEventListener('change', (e) => {
