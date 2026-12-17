@@ -192,6 +192,7 @@
   <div class="toolbar">
     <label class="switch" title="題目使用注音字體顯示"><input type="checkbox" id="zhuyin"> 注音</label>
     <button class="btn green" id="qrBtn">📱 加入 QR</button>
+    <button class="btn gray" id="wipeBtn" title="刪除所有學生、前測、遊戲、後測紀錄，開始新的一堂課">🧹 清除資料</button>
   </div>
 </header>
 
@@ -1124,8 +1125,19 @@ function restoreState() {
   setStatus(questions.length ? '♻️ 已恢復上次的紀錄。學生重新整理頁面就會自動回來；按 <kbd>空白鍵</kbd> 繼續下一題。' : '♻️ 已恢復上次的紀錄。');
   return d.code;
 }
-setInterval(saveState, 3000);
-window.addEventListener('beforeunload', e => { saveState(); if (players.size) { e.preventDefault(); e.returnValue = ''; } });
+let wiping = false;
+setInterval(() => { if (!wiping) saveState(); }, 3000);
+window.addEventListener('beforeunload', e => { if (wiping) return; saveState(); if (players.size) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------- 清除資料（測試完、或換一個班級時使用） ---------- */
+$('wipeBtn').onclick = () => {
+  if (!confirm('確定要清除所有資料嗎？\n\n會刪除：學生名單、前測、遊戲、後測的所有作答紀錄，以及成效報表。\n（題目不會被刪除，下次按內建卷或重新選 CSV 即可）\n\n建議先到「📈 成效報表」下載需要的資料。')) return;
+  wiping = true;
+  broadcast({ type: 'reset' });                 // 通知學生平板回到登入畫面
+  localStorage.removeItem(SAVE_KEY);
+  sessionStorage.removeItem('mtw-code');        // 換一組新的連線代碼
+  setTimeout(() => location.reload(), 500);
+};
 
 /* ---------- 啟動 ---------- */
 function showLibError() {

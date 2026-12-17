@@ -167,12 +167,21 @@ function onMessage(m) {
   if (!m || typeof m !== 'object') return;
   switch (m.type) {
     case 'welcome':
-      joined = true; me.name = m.name; me.team = m.team;
+      joined = true; ended = false; me.name = m.name; me.team = m.team;
       sessionStorage.setItem('mtw-session', JSON.stringify(me));
       $('login').style.display = 'none'; $('game').style.display = 'block';
       $('meName').textContent = (m.team === 'A' ? '🐻 ' : '🐰 ') + m.name;
       setNet(true);
       if (curQid === null) showWait();
+      break;
+    case 'reset':
+      ended = true; joined = false; test = null; curQid = null;
+      sessionStorage.removeItem('mtw-session');
+      try { conn.close(); } catch (e) {}
+      clearMood();
+      $('game').style.display = 'none'; $('login').style.display = 'block';
+      $('code').value = ''; $('goBtn').disabled = false;
+      showMsg('老師開始了新的一堂課，請輸入新的連線代碼重新加入。');
       break;
     case 'reject':
       joined = false; sessionStorage.removeItem('mtw-session');
