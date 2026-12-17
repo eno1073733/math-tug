@@ -7,6 +7,7 @@
 <script src="lib/peerjs.min.js"></script>
 <script>if (!window.Peer) document.write('<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"><\/script>');</script>
 <script src="lib/qrcode.js"></script>
+<script src="lib/zhuyin-fix.js"></script>
 <script>if (!window.qrcode) document.write('<script src="https://unpkg.com/qrcode-generator@2.0.4/dist/qrcode.js"><\/script>');</script>
 <!-- 注音字體：芫荽注音（Bpmf Iansui，SIL OFL 開源授權），開啟「注音」時使用 -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/bpmf-iansui/index.css">
@@ -20,7 +21,8 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: "Noto Sans TC", "微軟正黑體", "PingFang TC", sans-serif; background: #fdf6ec; color: var(--ink); }
-  .zhuyin .q-font { font-family: 'Bpmf Iansui', "微軟正黑體", sans-serif; }
+  @font-face { font-family: 'BpmfLocal'; src: url('lib/bpmf-iansui-subset.woff2') format('woff2'); font-display: swap; }
+  .zhuyin .q-font { font-family: 'BpmfLocal', 'Bpmf Iansui', "微軟正黑體", sans-serif; }
 
   header { background: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.06); padding: 12px 24px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
   header h1 { margin: 0; font-size: 26px; white-space: nowrap; }
@@ -386,6 +388,11 @@ const players = new Map();   // id -> {id,name,team,conn,online,correct,answered
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// 注音破音字修正：開注音時自動標正確讀音；{n} 是老師手動指定的讀音
+const zf = s => document.body.classList.contains('zhuyin') && window.zhuyinFix ? zhuyinFix(s) : String(s).replace(/\{\d\}/g, '');
+const plain = s => String(s).replace(/\{\d\}/g, '');
+const zt = (raw, pre = '') => `<span class="zt" data-raw="${esc(raw)}" data-pre="${esc(pre)}">${esc(pre + zf(raw))}</span>`;
+function refreshZ() { document.querySelectorAll('.zt').forEach(el => { el.textContent = el.dataset.pre + zf(el.dataset.raw); }); }
 const teamIcon = t => t === 'A' ? '🐻' : '🐰';
 const openTest = () => tests.pre.status === 'open' ? 'pre' : tests.post.status === 'open' ? 'post' : null;
 
@@ -590,7 +597,7 @@ function nextQuestion() {
   $('qnum').innerHTML = retryOf[qPos] !== undefined
     ? `<span class="retry">🔁 錯題再挑戰 ${qPos - (order.length - base) + 1} / ${base}</span>（原第 ${retryOf[qPos] + 1} 題）`
     : `第 ${qPos + 1} / ${order.length - base} 題`;
-  $('qtext').textContent = q.text;
+  $('qtext').innerHTML = zt(q.text);
   renderOptions(false);
   players.forEach(p => sendQuestion(p));
   $('joinCard').classList.add('hidden');
@@ -614,7 +621,7 @@ function reveal() {
   const st = qStats[qPos];
   const tot = st.A.t + st.B.t, ok = st.A.c + st.B.c;
   const last = qPos >= order.length - 1 && (retryAdded || !$('retryOn').checked);
-  setStatus(`✅ 正確答案是 <b>${q.answer}. ${esc(q.options[q.answer])}</b>（${tot} 人作答，${ok} 人答對）。` +
+  setStatus(`✅ 正確答案是 <b>${q.answer}. ${esc(plain(q.options[q.answer]))}</b>（${tot} 人作答，${ok} 人答對）。` +
             (last ? '這是最後一題，請點「🏆 結束遊戲與結算」！' : '按 <kbd>空白鍵</kbd> 發布下一題。'));
   renderSide();
 }
@@ -752,7 +759,7 @@ function renderTestView() {
       <small>${n} / ${t.qs.length} 題${t.status === 'closed' && sc !== null ? `・答對 ${Math.round(sc)}%` : ''}</small></div>`;
   }).join('') : '<span class="empty">等待學生加入...（按右上「📱 加入 QR」顯示 QR Code）</span>';
 
-  $('tvPreview').innerHTML = t.qs.map(q => `<li><span class="q-font">${esc(q.text)}</span>　${Object.entries(q.options).map(([k, v]) => k === q.answer ? `<span class="ans">${k}. ${esc(v)}</span>` : `${k}. ${esc(v)}`).join('　')}<span class="ty">${esc(q.type)}</span></li>`).join('');
+  $('tvPreview').innerHTML = t.qs.map(q => `<li><span class="q-font">${zt(q.text)}</span>　${Object.entries(q.options).map(([k, v]) => k === q.answer ? `<span class="ans q-font">${zt(v, k + '. ')}</span>` : `<span class="q-font">${zt(v, k + '. ')}</span>`).join('　')}<span class="ty">${esc(q.type)}</span></li>`).join('');
 }
 
 /* =========================================================
@@ -877,7 +884,7 @@ function renderReport() {
     t.qs.forEach((q, i) => { const c = arrs.filter(a => a[i] === q.answer).length; itemRows.push([STAGE_NAME[s], i + 1, q.text, q.type, arrs.length ? c / arrs.length * 100 : null]); }); });
   if (itemRows.length) {
     h += `<h3>四、前後測各題答對率</h3><table><tr><th>測驗</th><th>#</th><th>題目</th><th>題型</th><th class="n">答對率</th></tr>` +
-      itemRows.map(r => `<tr style="${r[4] !== null && r[4] < 60 ? 'background:#fff3c4' : ''}"><td>${r[0]}</td><td>${r[1]}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td class="n">${pct(r[4])}</td></tr>`).join('') + '</table>';
+      itemRows.map(r => `<tr style="${r[4] !== null && r[4] < 60 ? 'background:#fff3c4' : ''}"><td>${r[0]}</td><td>${r[1]}</td><td>${esc(plain(r[2]))}</td><td>${esc(r[3])}</td><td class="n">${pct(r[4])}</td></tr>`).join('') + '</table>';
   }
 
   h += `<h3>📎 解讀提醒</h3><div class="note">
@@ -960,7 +967,7 @@ function renderOptions(showAnswer) {
     const n = st.counts[k] || 0;
     return `<div class="opt ${showAnswer && k === q.answer ? 'correct' : ''}">
       <div class="bar" style="width:${showAnswer ? n / total * 100 : 0}%"></div>
-      <b>${k}.</b><span class="txt q-font">${esc(v)}</span>
+      <b>${k}.</b><span class="txt q-font">${zt(v)}</span>
       ${showAnswer ? `<span class="cnt">${n} 人</span>` : ''}</div>`;
   }).join('');
 }
@@ -1028,6 +1035,7 @@ $('zhuyin').addEventListener('change', () => {
   document.body.classList.toggle('zhuyin', $('zhuyin').checked);
   localStorage.setItem('mtw-zhuyin', $('zhuyin').checked ? '1' : '');
   broadcast({ type: 'zhuyin', on: $('zhuyin').checked });
+  refreshZ();
 });
 if (localStorage.getItem('mtw-zhuyin')) { $('zhuyin').checked = true; document.body.classList.add('zhuyin'); }
 
@@ -1051,7 +1059,7 @@ $('endBtn').onclick = () => {
     (ps.map(p => `<tr><td>${esc(p.name)}</td><td>${teamIcon(p.team)}</td><td>${p.correct}</td><td>${p.answered}</td><td>${p.answered ? Math.round(p.correct / p.answered * 100) : 0}%</td></tr>`).join('') || '<tr><td colspan=5>沒有學生</td></tr>');
   $('tblQuestions').innerHTML = '<tr><th>#</th><th>題目</th><th>答案</th><th>正確率</th></tr>' +
     (qStats.map((s, i) => { const n = s.A.t + s.B.t, c = s.A.c + s.B.c; const pc = n ? Math.round(c / n * 100) : 0;
-      return `<tr style="${pc < 60 && n ? 'background:#fff3c4' : ''}"><td>${s.retryOf !== undefined ? '🔁' : i + 1}</td><td>${esc(s.text)}</td><td>${s.answer}</td><td>${pc}%（${c}/${n}）</td></tr>`; }).join('') || '<tr><td colspan=4>尚未出題</td></tr>');
+      return `<tr style="${pc < 60 && n ? 'background:#fff3c4' : ''}"><td>${s.retryOf !== undefined ? '🔁' : i + 1}</td><td>${esc(plain(s.text))}</td><td>${s.answer}</td><td>${pc}%（${c}/${n}）</td></tr>`; }).join('') || '<tr><td colspan=4>尚未出題</td></tr>');
 
   $('results').style.display = 'block';
   broadcast({ type: 'end', winner: Math.abs(diff) > 0.001 ? (diff > 0 ? 'A' : 'B') : null });
@@ -1098,7 +1106,7 @@ function restoreState() {
   phase = d.phase === 'asking' ? 'revealed' : d.phase;     // 上次正在作答的題目，視為已結束
   ['pre', 'post'].forEach(s => Object.assign(tests[s], d.tests[s]));
   d.players.forEach(p => players.set(p.id, { ...p, online: false }));
-  if (qPos >= 0) { $('qnum').textContent = `第 ${qPos + 1} 題（已恢復）`; $('qtext').textContent = currentQ().text; curAnswers = new Map(players.size ? [...players.values()].filter(p => p.history[qPos]).map(p => [p.id, p.history[qPos].choice]) : []); renderOptions(true); }
+  if (qPos >= 0) { $('qnum').textContent = `第 ${qPos + 1} 題（已恢復）`; $('qtext').innerHTML = zt(currentQ().text); curAnswers = new Map(players.size ? [...players.values()].filter(p => p.history[qPos]).map(p => [p.id, p.history[qPos].choice]) : []); renderOptions(true); }
   setStatus(questions.length ? '♻️ 已恢復上次的紀錄。學生重新整理頁面就會自動回來；按 <kbd>空白鍵</kbd> 繼續下一題。' : '♻️ 已恢復上次的紀錄。');
   return d.code;
 }

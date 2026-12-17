@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>數學拔河賽 - 學生端</title>
 <script src="lib/peerjs.min.js"></script>
+<script src="lib/zhuyin-fix.js"></script>
 <script>if (!window.Peer) document.write('<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"><\/script>');</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/bpmf-iansui/index.css">
 <style>
@@ -12,7 +13,8 @@
   body { margin: 0; padding: 20px; min-height: 100vh; font-family: "Noto Sans TC", "微軟正黑體", "PingFang TC", sans-serif;
          background: #fff8e1; text-align: center; transition: background-color .4s; -webkit-tap-highlight-color: transparent; }
   body.right { background: #c8e6c9; } body.wrong { background: #ffcdd2; }
-  .zhuyin .q-font { font-family: 'Bpmf Iansui', "微軟正黑體", sans-serif; }
+  @font-face { font-family: 'BpmfLocal'; src: url('lib/bpmf-iansui-subset.woff2') format('woff2'); font-display: swap; }
+  .zhuyin .q-font { font-family: 'BpmfLocal', 'Bpmf Iansui', "微軟正黑體", sans-serif; }
   .box { max-width: 480px; margin: 0 auto; background: #fff; padding: 24px; border-radius: 22px; border: 3px solid #ffe082; box-shadow: 0 8px 18px rgba(0,0,0,.12); }
   h2 { color: #f57c00; font-size: 28px; margin: 4px 0 16px; }
   input { width: 100%; padding: 14px; margin: 8px 0; border: 2px solid #ffcc80; border-radius: 12px; font-size: 20px; outline: none; font-family: inherit; }
@@ -75,6 +77,11 @@ const PEER_PREFIX = 'mathtug-v2-';   // 與老師端相同
 const _pp = new URLSearchParams(location.search);
 const PEER_OPTS = _pp.get('peerhost') ? { host: _pp.get('peerhost'), port: +(_pp.get('peerport') || 443), path: _pp.get('peerpath') || '/', secure: _pp.get('peersecure') !== '0', debug: 1 } : { debug: 1 };
 const $ = id => document.getElementById(id);
+// 注音破音字修正：開注音時自動標正確讀音；{n} 是老師手動指定的讀音
+const zf = s => document.body.classList.contains('zhuyin') && window.zhuyinFix ? zhuyinFix(s) : String(s).replace(/\{\d\}/g, '');
+const plain = s => String(s).replace(/\{\d\}/g, '');
+const zt = (raw, pre = '') => `<span class="zt" data-raw="${esc(raw)}" data-pre="${esc(pre)}">${esc(pre + zf(raw))}</span>`;
+function refreshZ() { document.querySelectorAll('.zt').forEach(el => { el.textContent = el.dataset.pre + zf(el.dataset.raw); }); }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // 每台裝置固定一個 id，重新整理或斷線後回來，成績不會不見
@@ -173,7 +180,7 @@ function onMessage(m) {
       $('goBtn').disabled = false; showMsg(m.reason, true);
       break;
     case 'wait': if (test) break; curQid = null; showWait(); break;
-    case 'zhuyin': document.body.classList.toggle('zhuyin', m.on); break;
+    case 'zhuyin': document.body.classList.toggle('zhuyin', m.on); refreshZ(); break;
     case 'question': test = null; showQuestion(m); break;
     case 'test': startTest(m); break;
     case 'testAck': break;
@@ -224,8 +231,8 @@ function renderTestQ() {
   const q = qs[idx];
   setStage(`<div id="qnum">📝 ${esc(title)}　第 ${idx + 1} / ${qs.length} 題</div>
     <div style="height:8px;background:#f1e6d3;border-radius:4px;overflow:hidden;margin-bottom:12px"><div style="height:100%;width:${idx / qs.length * 100}%;background:#f5a623"></div></div>
-    <div id="qtext" class="q-font">${esc(q.text)}</div>
-    <div id="opts">${Object.entries(q.options).map(([k, v]) => `<button class="opt q-font" data-k="${k}">${k}. ${esc(v)}</button>`).join('')}</div>`);
+    <div id="qtext" class="q-font">${zt(q.text)}</div>
+    <div id="opts">${Object.entries(q.options).map(([k, v]) => `<button class="opt q-font" data-k="${k}">${zt(v, k + '. ')}</button>`).join('')}</div>`);
   document.querySelectorAll('.opt').forEach(b => b.onclick = () => {
     if (!conn || !conn.open) { scheduleRetry(); return; }
     document.querySelectorAll('.opt').forEach(x => x.disabled = true);
@@ -248,8 +255,8 @@ function showQuestion(q) {
   curQid = q.qid; clearMood();
   document.body.classList.toggle('zhuyin', !!q.zhuyin);
   setStage(`<div id="qnum">${q.retry ? '🔁 錯題再挑戰' : `第 ${q.num} 題`}</div>
-    <div id="qtext" class="q-font">${esc(q.text)}</div>
-    <div id="opts">${Object.entries(q.options).map(([k, v]) => `<button class="opt q-font" data-k="${k}">${k}. ${esc(v)}</button>`).join('')}</div>
+    <div id="qtext" class="q-font">${zt(q.text)}</div>
+    <div id="opts">${Object.entries(q.options).map(([k, v]) => `<button class="opt q-font" data-k="${k}">${zt(v, k + '. ')}</button>`).join('')}</div>
     <div id="fb"><div id="fbIcon"></div><div id="fbText"></div><div id="fbMore"></div></div>`);
   document.querySelectorAll('.opt').forEach(b => b.onclick = () => answer(b.dataset.k));
   if (q.answered !== null && q.answered !== undefined) showResult(q.answered);
@@ -280,7 +287,7 @@ function showReveal(ans, txt) {
     $('fb').style.display = 'block';
     $('fbIcon').textContent = '⏰'; $('fbText').textContent = '這題沒有作答喔'; $('fbText').style.color = '#8a6a3a';
   }
-  $('fbMore').innerHTML = `正確答案：<b class="q-font">${esc(ans)}. ${esc(txt)}</b>`;
+  $('fbMore').innerHTML = `正確答案：<b class="q-font">${zt(txt, ans + '. ')}</b>`;
 }
 
 /* ---------- 音效（不需要外部檔案） ---------- */
