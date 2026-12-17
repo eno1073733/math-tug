@@ -1,380 +1,1120 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-    <meta charset="UTF-8">
-    <title>數學拔河競賽 - 教師端</title>
-    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
-    <!-- 注音字體：芫荽注音（Bpmf Iansui，SIL OFL 開源授權），國字旁自動顯示注音 -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/bpmf-iansui/index.css">
-    <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #e0f7fa; margin: 0; padding: 0; text-align: center; overflow-x: hidden; }
-        .header-panel { background: #ffffff; padding: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
-        .header-panel h2 { margin: 0 0 10px 0; color: #333; }
-        .connection-code { font-size: 32px; color: #e91e63; font-weight: bold; letter-spacing: 2px; display: inline-block; padding: 5px 15px; background: #f8bbd0; border-radius: 10px; }
-        
-        #game-scene { position: relative; width: 90%; max-width: 1000px; height: 300px; margin: 20px auto; background: linear-gradient(to bottom, #87CEEB 0%, #87CEEB 60%, #90EE90 60%, #90EE90 100%); border-radius: 15px; border: 4px solid #fff; box-shadow: 0 8px 16px rgba(0,0,0,0.2); overflow: hidden; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; }
-        
-        .team-character { font-size: 80px; z-index: 10; transition: transform 0.3s; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }
-        .team-info-box { background: rgba(255,255,255,0.9); padding: 5px 15px; border-radius: 10px; font-weight: bold; font-size: 18px; margin-top: -10px; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
-        .team-container { display: flex; flex-direction: column; align-items: center; z-index: 10; width: 150px; }
-        
-        #rope-container { position: absolute; top: 55%; left: 10%; right: 10%; height: 10px; background: #8B4513; border-top: 2px solid #A0522D; border-bottom: 2px solid #5C3A21; z-index: 5; display: flex; justify-content: center; align-items: center; }
-        #rope-mark { position: absolute; left: 50%; font-size: 40px; transform: translate(-50%, -20%); transition: left 0.5s cubic-bezier(0.25, 0.8, 0.25, 1); z-index: 6; text-shadow: 0 2px 4px rgba(0,0,0,0.4); }
-        
-        @keyframes pullLeft { 0% { transform: translateX(0) rotate(0deg); } 50% { transform: translateX(-15px) rotate(-10deg); } 100% { transform: translateX(0) rotate(0deg); } }
-        @keyframes pullRight { 0% { transform: translateX(0) rotate(0deg); } 50% { transform: translateX(15px) rotate(10deg); } 100% { transform: translateX(0) rotate(0deg); } }
-        .pulling-left { animation: pullLeft 0.5s ease-in-out; }
-        .pulling-right { animation: pullRight 0.5s ease-in-out; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>數學拔河賽 - 老師大螢幕</title>
+<script src="lib/peerjs.min.js"></script>
+<script>if (!window.Peer) document.write('<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"><\/script>');</script>
+<script src="lib/qrcode.js"></script>
+<script>if (!window.qrcode) document.write('<script src="https://unpkg.com/qrcode-generator@2.0.4/dist/qrcode.js"><\/script>');</script>
+<!-- 注音字體：芫荽注音（Bpmf Iansui，SIL OFL 開源授權），開啟「注音」時使用 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/bpmf-iansui/index.css">
+<style>
+  :root {
+    --bear: #8d5a2b; --bear-bg: #f3e3d1;
+    --bunny: #d6457f; --bunny-bg: #fde3ee;
+    --ink: #3b3b3b; --muted: #8a8a8a; --card: #fff;
+    --sky: #bfe6ff; --grass: #9ee08a;
+    --pre: #7f9cc4; --post: #f08a24;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Noto Sans TC", "微軟正黑體", "PingFang TC", sans-serif; background: #fdf6ec; color: var(--ink); }
+  .zhuyin .q-font { font-family: 'Bpmf Iansui', "微軟正黑體", sans-serif; }
 
-        .dashboard { width: 90%; max-width: 1000px; margin: auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); display: flex; gap: 20px; flex-wrap: wrap; }
-        
-        .main-panel { flex: 2; min-width: 400px; }
-        .side-panel { flex: 1; min-width: 250px; background: #f8f9fa; border: 2px solid #dee2e6; border-radius: 10px; padding: 15px; text-align: left; }
-        
-        .cheer-list-title { color: #856404; font-size: 20px; font-weight: bold; margin-bottom: 10px; border-bottom: 2px solid #ffe8a1; padding-bottom: 5px; }
-        .cheer-tag { background: #fff3cd; color: #856404; padding: 5px 10px; border-radius: 5px; font-weight: bold; font-size: 16px; border: 1px solid #ffe8a1; margin-bottom: 8px; }
-        
-        .pending-list-title { color: #004085; font-size: 20px; font-weight: bold; margin-bottom: 10px; border-bottom: 2px solid #b8daff; padding-bottom: 5px; }
-        .pending-tag { background: #cce5ff; color: #004085; padding: 5px 10px; border-radius: 5px; font-weight: bold; font-size: 16px; border: 1px solid #b8daff; margin-bottom: 8px; }
+  header { background: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.06); padding: 12px 24px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 26px; white-space: nowrap; }
+  .code-box { display: flex; align-items: center; gap: 8px; font-weight: bold; }
+  .code { font-size: 34px; letter-spacing: 4px; color: #e0336b; background: #fbd3e1; padding: 2px 16px; border-radius: 12px; font-variant-numeric: tabular-nums; }
+  .conn-dot { width: 12px; height: 12px; border-radius: 50%; background: #ccc; display: inline-block; }
+  .conn-dot.ok { background: #3cb371; } .conn-dot.bad { background: #e53935; }
+  .toolbar { margin-left: auto; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .btn { border: none; border-radius: 10px; padding: 10px 18px; font-size: 16px; font-weight: bold; cursor: pointer; color: #fff; background: #3a8dde; font-family: inherit; display: inline-block; }
+  .btn:hover { filter: brightness(.93); }
+  .btn:disabled { background: #c9c9c9; cursor: not-allowed; }
+  .btn.teal { background: #17a2b8; } .btn.orange { background: #f39c12; } .btn.green { background: #3cb371; } .btn.gray { background: #8f99a3; } .btn.red { background: #e5534b; }
+  .switch { display: flex; align-items: center; gap: 6px; font-weight: bold; cursor: pointer; user-select: none; }
+  input[type=file] { display: none; }
 
-        .btn { padding: 12px 24px; font-size: 18px; cursor: pointer; background-color: #007bff; color: white; border: none; border-radius: 8px; font-weight: bold; }
-        .btn:hover { background-color: #0056b3; }
-        .btn:disabled { background-color: #cccccc; cursor: not-allowed; }
-        .btn-end { background-color: #ff9800; }
-        
-        .file-upload-wrapper { display: inline-block; position: relative; overflow: hidden; }
-        .file-upload-wrapper input[type="file"] { position: absolute; left: 0; top: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
-        
-        #status-bar { margin: 15px 0; font-size: 22px; color: #444; font-weight: bold; background: #fff3cd; padding: 12px; border-radius: 5px; }
-        #current-question { font-family: 'Bpmf Iansui', '微軟正黑體', sans-serif; font-size: 40px; line-height: 1.9; color: #d32f2f; margin: 15px 0; }
-        #progress-bar { font-size: 18px; font-weight: bold; color: #007bff; margin-bottom: 10px; }
-        
-        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-        th, td { border: 1px solid #dee2e6; padding: 10px; text-align: center; }
-        th { background-color: #f1f3f5; }
+  /* ---------- 階段分頁 ---------- */
+  nav.stages { display: flex; gap: 8px; padding: 14px 24px 0; max-width: 1400px; margin: auto; flex-wrap: wrap; }
+  nav.stages button { border: 3px solid #eadfcf; background: #fff; border-radius: 14px; padding: 8px 18px; font-size: 17px; font-weight: bold; cursor: pointer; font-family: inherit; color: #6b5a45; }
+  nav.stages button.on { border-color: #f39c12; background: #fff4e0; color: #b46a00; }
+  nav.stages .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 8px; margin-left: 6px; background: #eee; color: #777; vertical-align: middle; }
+  nav.stages .badge.open { background: #ffe1e0; color: #d33; } nav.stages .badge.done { background: #dff4e5; color: #2b8a4b; }
+  nav.stages .arrow { align-self: center; color: #c8b89f; font-weight: bold; }
 
-        #celebration-screen { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 9999; flex-direction: column; justify-content: center; align-items: center; color: white; }
-        #winner-icon { font-size: 150px; margin-bottom: 20px; animation: bounce 1s infinite alternate; }
-        #winner-text { font-size: 60px; font-weight: bold; text-shadow: 0 4px 8px rgba(0,0,0,0.5); color: #FFD700; }
-        @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-30px); } }
-    </style>
+  main { display: grid; grid-template-columns: 1fr 320px; gap: 20px; padding: 16px 24px 30px; max-width: 1400px; margin: auto; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  main.wide { grid-template-columns: 1fr; }
+  main.wide aside { display: none; }
+
+  /* ---------- 拔河場景 ---------- */
+  #scene { position: relative; height: 260px; border-radius: 20px; overflow: hidden; border: 4px solid #fff; box-shadow: 0 8px 20px rgba(0,0,0,.12);
+    background: linear-gradient(to bottom, var(--sky) 0%, #e3f5ff 58%, var(--grass) 58%, #7fcf6b 100%); }
+  .cloud { position: absolute; font-size: 44px; opacity: .9; animation: drift 40s linear infinite; }
+  @keyframes drift { from { transform: translateX(-120px); } to { transform: translateX(1400px); } }
+  .centerline { position: absolute; left: 50%; top: 52%; bottom: 8%; width: 6px; margin-left: -3px; background: repeating-linear-gradient(#fff 0 10px, transparent 10px 20px); }
+  .zone { position: absolute; top: 52%; bottom: 8%; width: 4px; background: rgba(255,255,255,.6); }
+  #tug { position: absolute; left: 0; right: 0; top: 0; bottom: 0; transition: transform .6s cubic-bezier(.25,.8,.25,1); }
+  #rope { position: absolute; top: 60%; left: -40%; right: -40%; height: 12px; border-radius: 6px;
+    background: repeating-linear-gradient(60deg, #c58b4c 0 10px, #a46a33 10px 20px); box-shadow: 0 3px 4px rgba(0,0,0,.2); }
+  #flag { position: absolute; left: 50%; top: 60%; transform: translate(-50%, -78%); font-size: 46px; filter: drop-shadow(0 3px 3px rgba(0,0,0,.25)); }
+  .team { position: absolute; z-index: 2; top: 34%; display: flex; gap: 0; font-size: 68px; }
+  .team.bear { left: 3%; } .team.bunny { right: 3%; }
+  .team span { display: inline-block; filter: drop-shadow(2px 3px 2px rgba(0,0,0,.25)); }
+  .team.bunny span { transform: scaleX(-1); }
+  @keyframes heaveL { 50% { transform: translateX(-14px) rotate(-12deg); } }
+  @keyframes heaveR { 50% { transform: translateX(14px) rotate(12deg) scaleX(-1); } }
+  .team.bear.pull span { animation: heaveL .45s ease-in-out; }
+  .team.bunny.pull span { animation: heaveR .45s ease-in-out; }
+  .scorebox { position: absolute; top: 12px; padding: 6px 14px; border-radius: 12px; background: rgba(255,255,255,.92); font-weight: bold; font-size: 18px; box-shadow: 0 2px 6px rgba(0,0,0,.12); text-align: center; line-height: 1.35; z-index: 3; }
+  .scorebox.bear { left: 14px; color: var(--bear); } .scorebox.bunny { right: 14px; color: var(--bunny); }
+  .scorebox small { font-size: 14px; color: var(--muted); font-weight: normal; }
+  .pop { position: absolute; top: 20%; font-size: 26px; font-weight: bold; animation: floatUp 1s ease-out forwards; pointer-events: none; z-index: 4; }
+  @keyframes floatUp { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-50px); } }
+
+  /* ---------- 卡片、題目區 ---------- */
+  .card { background: var(--card); border-radius: 18px; box-shadow: 0 4px 14px rgba(0,0,0,.07); padding: 20px 24px; margin-top: 20px; }
+  .view > .card:first-child, .view > #scene:first-child { margin-top: 0; }
+  .status { background: #fff6d6; border-radius: 12px; padding: 10px 16px; font-size: 19px; font-weight: bold; color: #7a5b00; }
+  kbd { background: #fff; border: 1px solid #d5c27a; border-bottom-width: 3px; border-radius: 6px; padding: 0 8px; font-family: inherit; }
+  #qnum { color: var(--muted); font-weight: bold; margin-top: 16px; font-size: 18px; }
+  #qnum .retry { color: #e5534b; }
+  #qtext { font-size: 40px; line-height: 1.8; font-weight: bold; color: #c62828; margin: 6px 0 12px; min-height: 60px; }
+  #options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .opt { position: relative; overflow: hidden; border: 3px solid #9ccbf3; background: #eaf5ff; color: #155a9c; border-radius: 14px; padding: 12px 16px; font-size: 26px; font-weight: bold; display: flex; align-items: center; gap: 10px; }
+  .opt .bar { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(21,90,156,.12); width: 0; transition: width .5s; }
+  .opt .cnt { margin-left: auto; font-size: 18px; color: var(--muted); position: relative; }
+  .opt > b, .opt > .txt { position: relative; }
+  .opt.correct { border-color: #3cb371; background: #e4f7e9; color: #1d7a41; }
+  .opt.correct::after { content: "✔"; position: relative; margin-left: 6px; }
+  .progress { margin-top: 14px; height: 18px; background: #eef0f2; border-radius: 9px; overflow: hidden; }
+  .progress div { height: 100%; width: 0; background: linear-gradient(90deg, #6cc3ff, #3a8dde); transition: width .3s; }
+  #progressText { margin-top: 6px; font-weight: bold; color: #3a8dde; }
+
+  /* ---------- 側欄 ---------- */
+  aside .card:first-child { margin-top: 0; }
+  .panel-title { font-size: 20px; font-weight: bold; padding-bottom: 6px; margin-bottom: 10px; border-bottom: 3px solid; }
+  .pending .panel-title { color: #1e5aa8; border-color: #bcd8fb; }
+  .cheer .panel-title { color: #8a6500; border-color: #ffe38a; }
+  .roster .panel-title { color: #555; border-color: #e3e3e3; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; max-height: 260px; overflow: auto; }
+  .tag { padding: 4px 10px; border-radius: 8px; font-weight: bold; font-size: 15px; }
+  .pending .tag { background: #dcebff; color: #1e5aa8; }
+  .cheer .tag { background: #fff3c4; color: #8a6500; }
+  .tag.off { opacity: .45; text-decoration: line-through; }
+  .empty { color: var(--muted); font-size: 14px; }
+  .teamcount { display: flex; gap: 10px; margin-bottom: 10px; }
+  .teamcount div { flex: 1; border-radius: 10px; padding: 6px; text-align: center; font-weight: bold; }
+  .tc-bear { background: var(--bear-bg); color: var(--bear); } .tc-bunny { background: var(--bunny-bg); color: var(--bunny); }
+  .tag.kick { cursor: pointer; } .tag.kick:hover { outline: 2px solid #e53935; }
+
+  /* ---------- 加入畫面 (QR) ---------- */
+  #joinCard { margin-top: 0; margin-bottom: 20px; }
+  #joinPanel { display: flex; gap: 24px; align-items: center; }
+  #qr { background: #fff; padding: 10px; border-radius: 14px; border: 3px solid #ffd2a8; line-height: 0; }
+  #qr img { width: 200px; height: 200px; image-rendering: pixelated; }
+  #joinPanel .steps { font-size: 20px; line-height: 1.9; }
+  #joinPanel .steps b { color: #e0336b; }
+  #studentUrl { width: 100%; font-size: 14px; padding: 6px; border-radius: 8px; border: 1px solid #ddd; margin-top: 6px; }
+
+  /* ---------- 測驗模式 ---------- */
+  .tv-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .tv-head h2 { margin: 0; font-size: 28px; }
+  .hint { color: #6d6d6d; font-size: 15px; line-height: 1.7; margin: 8px 0 14px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+  .bankname { font-weight: bold; color: #2b8a4b; }
+  .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 14px; }
+  .tcard { border-radius: 12px; padding: 10px 12px; font-weight: bold; background: #f4f6f8; border: 2px solid transparent; }
+  .tcard.A { background: var(--bear-bg); } .tcard.B { background: var(--bunny-bg); }
+  .tcard.done { border-color: #3cb371; }
+  .tcard.off { opacity: .5; }
+  .tcard .mini { height: 8px; background: rgba(0,0,0,.08); border-radius: 4px; overflow: hidden; margin-top: 6px; }
+  .tcard .mini div { height: 100%; background: #3a8dde; }
+  .tcard.done .mini div { background: #3cb371; }
+  .tcard small { color: var(--muted); font-weight: normal; }
+  details { margin-top: 16px; } summary { cursor: pointer; font-weight: bold; color: #555; }
+  #tvPreview { line-height: 1.9; }
+  #tvPreview .ans { color: #2b8a4b; font-weight: bold; }
+  #tvPreview .ty { font-size: 12px; background: #eef; color: #557; border-radius: 6px; padding: 1px 6px; margin-left: 6px; }
+
+  /* ---------- 成效報表 ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .kpi { background: #fafafa; border-radius: 14px; padding: 12px 14px; border: 1px solid #eee; }
+  .kpi .lab { color: var(--muted); font-size: 14px; font-weight: bold; }
+  .kpi .val { font-size: 30px; font-weight: bold; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .sub { font-size: 13px; color: var(--muted); }
+  .up { color: #2b8a4b; } .down { color: #d33; }
+  .summary { background: #f3f9ff; border-left: 6px solid #3a8dde; padding: 12px 16px; border-radius: 10px; line-height: 1.9; font-size: 17px; margin-top: 16px; }
+  .rep h3 { margin: 24px 0 10px; font-size: 21px; }
+  .typebar { display: grid; grid-template-columns: 110px 1fr 120px; gap: 6px 12px; align-items: center; }
+  .typebar .name { font-weight: bold; }
+  .bars div { height: 16px; border-radius: 8px; margin: 2px 0; min-width: 2px; }
+  .bars .b-pre { background: var(--pre); } .bars .b-post { background: var(--post); }
+  .typebar .num { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .legend span { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin: 0 4px 0 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid #eee; text-align: left; }
+  th { background: #f6f6f6; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .note { font-size: 13px; color: var(--muted); line-height: 1.7; }
+
+  /* ---------- 結算 ---------- */
+  #results { display: none; position: fixed; inset: 0; background: rgba(20,20,30,.88); z-index: 100; overflow: auto; padding: 30px; color: #fff; text-align: center; }
+  #results .big { font-size: 140px; animation: bounce 1s infinite alternate; }
+  @keyframes bounce { to { transform: translateY(-24px); } }
+  #results h2 { font-size: 52px; color: #ffd84a; margin: 10px 0; }
+  .res-wrap { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; margin-top: 20px; text-align: left; }
+  .res-card { background: #fff; color: var(--ink); border-radius: 16px; padding: 16px 20px; min-width: 320px; max-width: 560px; flex: 1; }
+  .res-card h3 { margin: 0 0 10px; }
+  .confetti { position: fixed; top: -20px; font-size: 26px; animation: fall linear forwards; z-index: 101; pointer-events: none; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+  .hidden { display: none !important; }
+
+  @media print {
+    header, nav.stages, aside, .noprint, #joinCard { display: none !important; }
+    body { background: #fff; }
+    main { display: block; padding: 0; }
+    .card { box-shadow: none; padding: 0; }
+    .view { display: none !important; } #reportView { display: block !important; }
+  }
+</style>
 </head>
 <body>
 
-    <div class="header-panel">
-        <h2>數學拔河競賽 - 遊戲大廳</h2>
-        <div>連線代碼：<span class="connection-code" id="room-id">產生中...</span></div>
-        <div style="margin-top: 15px; display: flex; justify-content: center; gap: 15px; align-items: center;">
-            <div class="file-upload-wrapper" id="upload-wrapper">
-                <button class="btn" id="fake-upload-btn" style="background:#17a2b8;">📁 選擇題庫 (CSV)</button>
-                <input type="file" id="csv-upload" accept=".csv">
-            </div>
-            <button class="btn btn-end" onclick="endGameAndShowWinner()">🏆 結束遊戲與結算</button>
+<header>
+  <h1>🐻 數學拔河賽 🐰</h1>
+  <div class="code-box">連線代碼：<span class="code" id="code">-----</span><span class="conn-dot" id="connDot" title="連線狀態"></span></div>
+  <div class="toolbar">
+    <label class="switch" title="題目使用注音字體顯示"><input type="checkbox" id="zhuyin"> 注音</label>
+    <button class="btn green" id="qrBtn">📱 加入 QR</button>
+  </div>
+</header>
+
+<nav class="stages">
+  <button data-s="pre">① 📝 前測<span class="badge" id="bdg-pre">未開始</span></button><span class="arrow">➜</span>
+  <button data-s="game" class="on">② 🎮 拔河遊戲<span class="badge" id="bdg-game">未開始</span></button><span class="arrow">➜</span>
+  <button data-s="post">③ 📝 後測<span class="badge" id="bdg-post">未開始</span></button><span class="arrow">➜</span>
+  <button data-s="report">📈 成效報表</button>
+</nav>
+
+<main id="main">
+  <section>
+    <div class="card" id="joinCard">
+      <div id="joinPanel">
+        <div id="qr"></div>
+        <div style="flex:1">
+          <div class="steps">
+            ① 用平板掃描左邊 QR Code（代碼會自動帶入）<br>
+            ② 或打開學生網址，輸入連線代碼 <b id="code2">-----</b><br>
+            ③ 輸入姓名、選擇 🐻 熊熊隊 或 🐰 兔兔隊，按「準備出發」
+          </div>
+          <div style="font-size:14px; color:var(--muted); margin-top:8px">學生網址（可修改，QR Code 會跟著更新）：</div>
+          <input id="studentUrl" spellcheck="false">
         </div>
+      </div>
     </div>
 
-    <div id="game-scene">
-        <div class="team-container" id="team-a-box">
-            <div class="team-character" id="char-a">🐻</div>
-            <div class="team-info-box" style="color: #007bff;">熊熊隊 <br> <span id="rate-a">0</span>%</div>
+    <!-- ========== 拔河遊戲 ========== -->
+    <div class="view" id="gameView">
+      <div id="scene">
+        <div class="cloud" style="top:8px; animation-delay:-5s">☁️</div>
+        <div class="cloud" style="top:40px; animation-delay:-22s; font-size:34px">☁️</div>
+        <div class="zone" style="left:30%"></div><div class="zone" style="left:70%"></div>
+        <div class="centerline"></div>
+        <div id="tug">
+          <div id="rope"></div>
+          <div id="flag">🎀</div>
         </div>
-        <div id="rope-container">
-            <div id="rope-mark">🎀</div>
+        <div class="team bear" id="teamBear"><span>🐻</span><span>🐻</span></div>
+        <div class="team bunny" id="teamBunny"><span>🐰</span><span>🐰</span></div>
+        <div class="scorebox bear">🐻 熊熊隊<br><span id="powA">0</span> 力 <small>正確率 <span id="rateA">0</span>%</small></div>
+        <div class="scorebox bunny">🐰 兔兔隊<br><span id="powB">0</span> 力 <small>正確率 <span id="rateB">0</span>%</small></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="margin-top:0">
+          <label class="btn teal" id="csvBtn"><span>📁 選擇遊戲題庫 (CSV)</span><input type="file" id="csv" accept=".csv,text/csv"></label>
+          <button class="btn gray" id="sampleBtn">🧪 範例題庫</button>
+          <label class="switch" title="打亂題目順序"><input type="checkbox" id="shuffle"> 隨機出題</label>
+          <label class="switch" title="題目出完後，把有人答錯的題目再出一次"><input type="checkbox" id="retryOn" checked> 錯題再挑戰</label>
+          <button class="btn orange" id="endBtn" style="margin-left:auto">🏆 結束遊戲與結算</button>
         </div>
-        <div class="team-container" id="team-b-box">
-            <div class="team-character" id="char-b">🐰</div>
-            <div class="team-info-box" style="color: #e83e8c;">兔兔隊 <br> <span id="rate-b">0</span>%</div>
-        </div>
+        <div class="status" id="status">📌 請先點選「📁 選擇遊戲題庫 (CSV)」載入題目。</div>
+        <div id="qnum"></div>
+        <div id="qtext" class="q-font">等待發布題目...</div>
+        <div id="options"></div>
+        <div class="progress" id="progress"><div></div></div>
+        <div id="progressText"></div>
+      </div>
     </div>
 
-    <div class="dashboard">
-        <div class="main-panel">
-            <div id="status-bar">📌 請先點擊上方按鈕上傳 CSV 題庫。</div>
-            <div id="current-question">等待發布題目...</div>
-            <div id="progress-bar"></div>
-            
-            <table>
-                <thead>
-                    <tr><th>學生姓名</th><th>所屬隊伍</th><th>作答狀態</th></tr>
-                </thead>
-                <tbody id="student-list"></tbody>
-            </table>
+    <!-- ========== 前測 / 後測 ========== -->
+    <div class="view hidden" id="testView">
+      <div class="card">
+        <div class="tv-head"><h2 id="tvTitle">📝 前測</h2><span class="badge" id="tvBadge"></span></div>
+        <div class="hint" id="tvHint"></div>
+        <div class="row">
+          <label class="btn teal"><span>📁 選擇測驗題目 (CSV)</span><input type="file" id="testCsv" accept=".csv,text/csv"></label>
+          <button class="btn gray" id="testSample"></button>
+          <span class="bankname" id="tvBank"></span>
         </div>
-
-        <div class="side-panel">
-            <div class="pending-list-title">⏳ 思考中名單</div>
-            <div id="pending-students">
-                <div style="color:#999; font-size: 14px;">無</div>
-            </div>
-            
-            <div class="cheer-list-title" style="margin-top: 20px;">💡 學習加油區</div>
-            <div id="cheer-students">
-                <div style="color:#999; font-size: 14px;">本題尚未有需要協助的學生</div>
-            </div>
+        <div class="row">
+          <button class="btn green" id="testStart">▶️ 開始</button>
+          <button class="btn red" id="testStop">⏹ 結束並收卷</button>
+          <button class="btn gray" id="testReset" title="清除這份測驗的作答紀錄">🗑️ 清除作答</button>
         </div>
+        <div class="status" id="tvStatus"></div>
+        <div class="tgrid" id="tvGrid"></div>
+        <details><summary>題目預覽（只有老師看得到）</summary><ol id="tvPreview"></ol></details>
+      </div>
     </div>
 
-    <div id="celebration-screen">
-        <div id="winner-icon">🏆</div>
-        <div id="winner-text">獲勝隊伍計算中...</div>
-        <button class="btn" onclick="closeCelebration()" style="margin-top: 30px; font-size: 24px;">關閉視窗</button>
+    <!-- ========== 成效報表 ========== -->
+    <div class="view hidden" id="reportView">
+      <div class="card rep" id="report"></div>
     </div>
+  </section>
 
-    <script>
-        let peer;
-        let questions = [];
-        let currentQIndex = -1;
-        let connections = [];
-        let globalStats = { A: { correct: 0, total: 0 }, B: { correct: 0, total: 0 } };
-        let currentStats = { A: { correct: 0, total: 0 }, B: { correct: 0, total: 0 } };
-        
-        let pendingStudents = [];
-        let cheerStudents = [];
-        
-        const prefix = "math-game-";
-        let gameState = 'uploading'; 
+  <aside>
+    <div class="card pending" id="pendingCard">
+      <div class="panel-title">⏳ 思考中名單</div>
+      <div class="tags" id="pendingList"><span class="empty">無</span></div>
+    </div>
+    <div class="card cheer" id="cheerCard">
+      <div class="panel-title">💡 學習加油區</div>
+      <div class="tags" id="cheerList"><span class="empty">本題尚未有需要協助的學生</span></div>
+    </div>
+    <div class="card roster">
+      <div class="panel-title">👥 已加入的學生</div>
+      <div class="teamcount"><div class="tc-bear">🐻 <span id="cntA">0</span> 人</div><div class="tc-bunny">🐰 <span id="cntB">0</span> 人</div></div>
+      <div class="tags" id="rosterList"><span class="empty">等待學生加入...</span></div>
+      <div style="font-size:12px; color:var(--muted); margin-top:8px">灰色＝暫時斷線。按住 Shift 點名字可移除該學生。</div>
+    </div>
+  </aside>
+</main>
 
-        function setRoomStatus(text, color) {
-            const el = document.getElementById('room-id');
-            el.innerText = text;
-            el.style.color = color || '#e91e63';
-        }
+<div id="results">
+  <div class="big" id="winIcon">🏆</div>
+  <h2 id="winText"></h2>
+  <div id="winSub" style="font-size:22px"></div>
+  <div class="res-wrap">
+    <div class="res-card"><h3>🌟 個人表現</h3><table id="tblPlayers"></table></div>
+    <div class="res-card"><h3>📊 每題正確率</h3><table id="tblQuestions"></table></div>
+  </div>
+  <div style="margin-top:24px; display:flex; gap:12px; justify-content:center; flex-wrap:wrap">
+    <button class="btn teal" id="dlBtn">⬇️ 下載遊戲成績 (CSV)</button>
+    <button class="btn green" id="closeRes">關閉視窗</button>
+    <button class="btn orange" id="newGame">🔄 新的一局（保留學生）</button>
+    <button class="btn" id="toPost">📝 前往後測 ➜</button>
+  </div>
+</div>
 
-        function initializePeer() {
-            const randomNum = Math.floor(10000 + Math.random() * 90000).toString();
-            const fullId = prefix + randomNum;
+<script>
+/* =========================================================
+   設定
+   ========================================================= */
+const PEER_PREFIX = 'mathtug-v2-';     // 與學生端相同
+// 進階：可用網址參數 ?peerhost=主機&peerport=埠 改用自架的 PeerJS 伺服器（預設用 PeerJS 免費雲端伺服器）
+const _pp = new URLSearchParams(location.search);
+const PEER_OPTS = _pp.get('peerhost') ? { host: _pp.get('peerhost'), port: +(_pp.get('peerport') || 443), path: _pp.get('peerpath') || '/', secure: _pp.get('peersecure') !== '0', debug: 1 } : { debug: 1 };
+const PULL_PER_QUESTION = 20;          // 全隊答對一題，繩子最多被拉動的距離（滿格 100）
+const SAVE_KEY = 'mtw-state-v1';
 
-            if (peer && !peer.destroyed) peer.destroy();
-            peer = new Peer(fullId);
-            setRoomStatus('產生中...');
+const SAMPLE_CSV = `題目,選項A,選項B,選項C,選項D,解答
+15 + 8 = ？,21,23,25,22,B
+30 - 12 = ？,18,12,22,28,A
+哪一個數字比 50 大且比 60 小？,45,55,65,50,B
+鐘面上長針指著12短針指著3是幾點鐘？,12點,3點半,3點,12點半,C
+小明有10顆糖果吃掉4顆後還剩下幾顆？,5,6,7,14,B
+2個十和5個一合起來是多少？,7,52,25,205,C
+5 × 4 = ？,9,15,20,25,C
+一條繩子長15公分剪掉7公分還剩幾公分？,8,9,22,7,A
+媽媽買了12顆蘋果和9顆橘子總共買了幾顆水果？,21,20,19,22,A
+哪個算式的答案最大？,10+5,20-6,8+8,25-10,C`;
 
-            // 修正 1：15 秒內拿不到代碼，就在畫面上說明原因
-            const openTimer = setTimeout(() => {
-                if (!peer.open) setRoomStatus('連不上連線伺服器，請檢查網路後重新整理', '#c62828');
-            }, 15000);
+// 內建乘法前測／後測（平行題：題型與難度相同、數字不同，且不與遊戲題庫重複）
+const SAMPLE_TEST = {
+  pre: `題目,選項A,選項B,選項C,選項D,解答,題型
+4個7是多少？,11,47,28,24,C,幾個幾
+3個9合起來是多少？,27,12,39,24,A,幾個幾
+6+6+6+6 可以寫成哪個算式？,6+4,4×4,6×4,6×6,C,連加改寫
+8+8+8 可以寫成哪個算式？,8×3,8+3,3×3,8×8,A,連加改寫
+7 × 6 = ？,36,42,48,13,B,乘法計算
+9 × 3 = ？,12,24,27,36,C,乘法計算
+哪個算式的答案最大？,4×6,3×7,5×5,2×9,C,比大小
+哪個算式的答案最小？,6×3,4×5,3×7,7×2,D,比大小
+一盒有6顆雞蛋，4盒共有幾顆雞蛋？,10,24,18,30,B,情境應用
+一隻螃蟹有8隻腳，3隻螃蟹共有幾隻腳？,11,16,32,24,D,情境應用`,
+  post: `題目,選項A,選項B,選項C,選項D,解答,題型
+4個8是多少？,32,12,48,36,A,幾個幾
+3個7合起來是多少？,10,21,37,24,B,幾個幾
+7+7+7+7 可以寫成哪個算式？,7×4,7+4,4×4,7×7,A,連加改寫
+4+4+4 可以寫成哪個算式？,4+3,3×3,4×4,4×3,D,連加改寫
+8 × 6 = ？,14,42,48,54,C,乘法計算
+7 × 4 = ？,28,24,11,32,A,乘法計算
+哪個算式的答案最大？,3×8,5×4,2×9,4×7,D,比大小
+哪個算式的答案最小？,5×3,2×8,4×4,3×6,A,比大小
+一盒有6顆雞蛋，3盒共有幾顆雞蛋？,9,18,24,12,B,情境應用
+一隻蜘蛛有8隻腳，4隻蜘蛛共有幾隻腳？,12,24,32,36,C,情境應用`
+};
+const STAGE_NAME = { pre: '前測', post: '後測', game: '拔河遊戲', report: '成效報表' };
 
-            peer.on('open', id => {
-                clearTimeout(openTimer);
-                setRoomStatus(randomNum);
-            });
+/* =========================================================
+   狀態
+   ========================================================= */
+let peer = null, code = '';
+let stage = 'game';
+// 遊戲
+let questions = [];          // {text, options:{A..D}, answer, type}
+let bankLabel = '';
+let order = [];              // 出題順序（題庫索引）
+let retryOf = {};            // 出題位置 -> 原本的出題位置（錯題再挑戰）
+let retryAdded = false;
+let qPos = -1;               // order 中的位置
+let phase = 'noquiz';        // noquiz | ready | asking | revealed | done
+let power = { A: 0, B: 0 };  // 累積拉力
+let curAnswers = new Map();  // id -> choice（本題）
+let qStats = [];             // 每個出題位置的統計
+// 測驗
+const tests = {
+  pre:  { qs: [], label: '', status: 'idle', ans: {} },   // ans: id -> [choice...]
+  post: { qs: [], label: '', status: 'idle', ans: {} }
+};
+const players = new Map();   // id -> {id,name,team,conn,online,correct,answered,history:{}}
 
-            // 修正 2：連線伺服器中斷時自動重連，代碼維持不變，學生不用重輸
-            peer.on('disconnected', () => {
-                setRoomStatus(randomNum + '（重新連線中...）', '#e65100');
-                setTimeout(() => { if (!peer.destroyed) peer.reconnect(); }, 1000);
-            });
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const teamIcon = t => t === 'A' ? '🐻' : '🐰';
+const openTest = () => tests.pre.status === 'open' ? 'pre' : tests.post.status === 'open' ? 'post' : null;
 
-            peer.on('error', err => {
-                console.error(err);
-                if (err.type === 'unavailable-id') {
-                    initializePeer();
-                } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'socket-closed') {
-                    setRoomStatus('網路連線有問題，請檢查網路', '#c62828');
-                }
-            });
+/* =========================================================
+   連線（PeerJS）
+   ========================================================= */
+function startPeer(useCode) {
+  code = useCode || sessionStorage.getItem('mtw-code') || String(Math.floor(10000 + Math.random() * 90000));
+  peer = new Peer(PEER_PREFIX + code, PEER_OPTS);
+  peer.on('open', () => {
+    sessionStorage.setItem('mtw-code', code);
+    $('code').textContent = $('code2').textContent = code;
+    $('connDot').className = 'conn-dot ok';
+    renderQR();
+  });
+  peer.on('error', err => {
+    console.warn('peer error', err.type, err);
+    if (err.type === 'unavailable-id') {
+      sessionStorage.removeItem('mtw-code');
+      peer.destroy();
+      startPeer(String(Math.floor(10000 + Math.random() * 90000)));
+    } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') {
+      $('connDot').className = 'conn-dot bad';
+    }
+  });
+  peer.on('disconnected', () => {
+    $('connDot').className = 'conn-dot bad';
+    setTimeout(() => { if (peer && !peer.destroyed) peer.reconnect(); }, 2000);
+  });
+  peer.on('connection', conn => {
+    conn.on('data', msg => onMessage(conn, msg));
+    conn.on('close', () => markOffline(conn));
+    conn.on('error', () => markOffline(conn));
+  });
+}
 
-            peer.on('connection', conn => {
-                conn.on('data', data => {
-                    if (data.type === 'join') {
-                        connections = connections.filter(c => c.name !== data.name);
-                        connections.push({ conn: conn, name: data.name, team: data.team });
-                        updateStudentList();
-                        if(gameState === 'waiting_answers') updateProgress();
-                    } else if (data.type === 'answer') {
-                        handleAnswer(data.name, data.team, data.correct);
-                    }
-                });
-            });
-        }
+function send(p, msg) { if (p.conn && p.conn.open) { try { p.conn.send(msg); } catch (e) {} } }
+function broadcast(msg) { players.forEach(p => send(p, msg)); }
 
-        // 修正 3：不小心按到重新整理或關閉分頁時先提醒，因為重新整理會換一組新代碼
-        window.addEventListener('beforeunload', e => {
-            if (connections.length > 0) { e.preventDefault(); e.returnValue = ''; }
-        });
+function markOffline(conn) {
+  players.forEach(p => { if (p.conn === conn) p.online = false; });
+  renderSide(); renderTestView();
+}
 
-        initializePeer();
+function onMessage(conn, msg) {
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'join') {
+    const name = String(msg.name || '').trim().slice(0, 20);
+    const team = msg.team === 'B' ? 'B' : 'A';
+    const id = String(msg.id || name);
+    if (!name) return;
+    for (const p of players.values()) {
+      if (p.id !== id && p.name === name && p.online) {
+        conn.send({ type: 'reject', reason: '這個名字已經有人使用了，請換一個名字或加上座號。' });
+        return;
+      }
+    }
+    let p = players.get(id);
+    if (!p) { p = { id, name, team, correct: 0, answered: 0, history: {} }; players.set(id, p); }
+    else { p.name = name; if (!p.answered) p.team = team; }   // 遊戲中作答過就不能換隊
+    if (p.conn && p.conn !== conn) { try { p.conn.close(); } catch (e) {} }
+    p.conn = conn; p.online = true;
+    send(p, { type: 'welcome', name: p.name, team: p.team, code });
+    const ot = openTest();
+    if (ot) sendTest(p, ot);
+    else if (phase === 'asking') sendQuestion(p);
+    else if (phase === 'revealed') sendQuestion(p, true);
+    renderSide(); updateProgress(); renderTestView();
+  }
+  else if (msg.type === 'answer') {
+    const p = findByConn(conn);
+    if (!p || phase !== 'asking' || msg.qid !== qPos) return;
+    if (curAnswers.has(p.id)) { send(p, { type: 'result', qid: qPos, correct: p.history[qPos].correct }); return; }
+    const q = currentQ();
+    const choice = String(msg.choice || '').toUpperCase();
+    const correct = choice === q.answer;
+    curAnswers.set(p.id, choice);
+    p.history[qPos] = { choice, correct };
+    p.answered++; if (correct) p.correct++;
+    const st = qStats[qPos];
+    st[p.team].t++; if (correct) st[p.team].c++;
+    st.counts[choice] = (st.counts[choice] || 0) + 1;
+    send(p, { type: 'result', qid: qPos, correct });
+    if (correct) pull(p.team);
+    renderSide(); updateProgress(); renderOptions(false);
+    if (allAnswered()) setStatus('🎉 全員都送出答案了！按 <kbd>空白鍵</kbd> 公布答案。');
+  }
+  else if (msg.type === 'testAnswer') {
+    const p = findByConn(conn);
+    const t = tests[msg.stage];
+    if (!p || !t || t.status !== 'open') return;
+    const arr = t.ans[p.id] || (t.ans[p.id] = []);
+    const qi = msg.qi | 0;
+    if (qi === arr.length && qi < t.qs.length) arr.push(String(msg.choice || '').toUpperCase());
+    send(p, { type: 'testAck', stage: msg.stage, done: arr.length });
+    renderTestView();
+  }
+}
+const findByConn = conn => [...players.values()].find(x => x.conn === conn);
 
-        document.getElementById('csv-upload').addEventListener('change', (e) => {
-            Papa.parse(e.target.files[0], {
-                header: true, skipEmptyLines: true,
-                transformHeader: h => h.trim().replace(/^﻿/, ''), 
-                complete: function(results) {
-                    questions = results.data.map(q => {
-                        let cleanQ = {};
-                        for(let key in q) cleanQ[key] = q[key] ? q[key].toString().trim() : "";
-                        return cleanQ;
-                    });
-                    
-                    document.getElementById('status-bar').innerText = "✅ 題庫載入完成！請按【空白鍵】發布第一題。";
-                    gameState = 'ready_for_next';
-                    
-                    const fakeBtn = document.getElementById('fake-upload-btn');
-                    fakeBtn.innerText = "✅ 題庫已上傳";
-                    fakeBtn.style.backgroundColor = "#28a745";
-                    document.getElementById('csv-upload').disabled = true;
-                    e.target.blur(); 
-                }
-            });
-        });
+/* =========================================================
+   題庫（CSV：題目,選項A,選項B,選項C,選項D,解答[,題型]）
+   ========================================================= */
+function parseCSV(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.map(r => r.map(c => c.trim())).filter(r => r.some(c => c));
+}
 
-        window.addEventListener('keydown', (e) => {
-            if (e.code === 'Space') {
-                e.preventDefault(); 
-                if (gameState === 'ready_for_next') {
-                    if (currentQIndex < questions.length - 1) {
-                        currentQIndex++;
-                        broadcastQuestion();
-                    } else {
-                        document.getElementById('status-bar').innerText = "📌 題目已全部發布完畢！請點擊右上方結算。";
-                    }
-                } 
-                else if (gameState === 'waiting_answers') {
-                    document.getElementById('status-bar').innerText = "📌 本題已結算結束。請按【空白鍵】發布下一題。";
-                    resetQuestionStatus();
-                }
-            }
-        });
+function parseBank(text) {
+  const rows = parseCSV(text);
+  if (rows.length && /題目|question/i.test(rows[0][0])) rows.shift();
+  const fw = s => s.replace(/[Ａ-Ｄａ-ｄ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const bad = [], list = [];
+  rows.forEach((r, i) => {
+    const answer = fw(r[5] || '').toUpperCase().replace(/[^A-D]/g, '');
+    const options = {};
+    ['A', 'B', 'C', 'D'].forEach((k, j) => { if (r[j + 1]) options[k] = r[j + 1]; });
+    if (!r[0] || Object.keys(options).length < 2 || !options[answer]) bad.push(i + 2);
+    else list.push({ text: r[0], options, answer, type: r[6] || '未分類' });
+  });
+  return { list, bad };
+}
+const badNote = bad => bad.length ? `<br><small>⚠️ 第 ${bad.slice(0, 10).join('、')}${bad.length > 10 ? '…' : ''} 列格式不完整，已略過。</small>` : '';
 
-        function broadcastQuestion() {
-            gameState = 'waiting_answers';
-            const q = questions[currentQIndex];
-            document.getElementById('current-question').innerText = "Q" + (currentQIndex + 1) + ": " + q['題目'];
-            document.getElementById('status-bar').innerText = "📌 作答進行中。全員作答完畢後，請按【空白鍵】結算並準備下一題。";
-            
-            cheerStudents = [];
-            pendingStudents = connections.map(c => ({name: c.name, team: c.team}));
-            renderSidePanels();
-            updateProgress();
+async function readFile(file) {
+  const buf = await file.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch { return new TextDecoder('big5').decode(buf); }   // Windows Excel 存的 CSV 常是 Big5
+}
 
-            currentStats = { A: { correct: 0, total: 0 }, B: { correct: 0, total: 0 } };
-            
-            connections.forEach(student => {
-                if(student.conn && student.conn.open) {
-                    student.conn.send({
-                        type: 'question',
-                        data: { q: q['題目'], options: { A: q['選項A'], B: q['選項B'], C: q['選項C'], D: q['選項D'] }, ans: q['解答'] }
-                    });
-                }
-            });
-            updateStudentList(true);
-        }
+function loadGameBank(text, label) {
+  const { list, bad } = parseBank(text);
+  if (!list.length) { alert('讀不到題目，請確認 CSV 格式：題目,選項A,選項B,選項C,選項D,解答'); return; }
+  if (qStats.length && !confirm('載入新題庫會清除目前的遊戲紀錄（前測、後測不受影響），確定嗎？')) return;
+  questions = list; bankLabel = label;
+  resetGame();
+  setStatus(`✅ 題庫載入完成，共 ${list.length} 題！學生都加入後，按 <kbd>空白鍵</kbd> 發布第一題。` + badNote(bad));
+}
 
-        function handleAnswer(name, team, isCorrect) {
-            currentStats[team].total++;
-            globalStats[team].total++;
-            
-            pendingStudents = pendingStudents.filter(s => s.name !== name);
+$('csv').addEventListener('change', async e => {
+  const file = e.target.files[0]; if (!file) return;
+  loadGameBank(await readFile(file), file.name.replace(/\.csv$/i, ''));
+  e.target.value = '';
+});
+$('sampleBtn').onclick = () => loadGameBank(SAMPLE_CSV, '範例題庫');
 
-            if (isCorrect) {
-                currentStats[team].correct++;
-                globalStats[team].correct++;
-                const charEl = document.getElementById(team === 'A' ? 'char-a' : 'char-b');
-                charEl.classList.remove(team === 'A' ? 'pulling-left' : 'pulling-right');
-                void charEl.offsetWidth; 
-                charEl.classList.add(team === 'A' ? 'pulling-left' : 'pulling-right');
-            } else {
-                cheerStudents.push({name: name, team: team});
-            }
-            
-            renderSidePanels();
-            updateRope();
-            updateProgress();
-            updateStudentList(true);
-        }
+/* =========================================================
+   拔河遊戲流程
+   ========================================================= */
+function resetGame() {
+  qPos = -1; phase = questions.length ? 'ready' : 'noquiz';
+  power = { A: 0, B: 0 }; curAnswers = new Map(); qStats = []; retryOf = {}; retryAdded = false;
+  order = questions.map((_, i) => i);
+  if ($('shuffle').checked) for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  players.forEach(p => { p.correct = 0; p.answered = 0; p.history = {}; });
+  $('qnum').textContent = ''; $('qtext').textContent = '等待發布題目...'; $('options').innerHTML = '';
+  renderBankBtn(); updateRope(); renderSide(); updateProgress(); renderBadges();
+  if (!openTest()) broadcast({ type: 'wait' });
+}
 
-        function renderSidePanels() {
-            const cheerContainer = document.getElementById('cheer-students');
-            if (cheerStudents.length === 0) {
-                cheerContainer.innerHTML = '<div style="color:#999; font-size: 14px;">本題皆已掌握</div>';
-            } else {
-                cheerContainer.innerHTML = cheerStudents.map(s => `<div class="cheer-tag">${s.team === 'A' ? '🐻' : '🐰'} ${s.name}</div>`).join('');
-            }
+function renderBankBtn() {
+  const b = $('csvBtn');
+  b.firstElementChild.textContent = questions.length ? `✅ ${bankLabel}（${questions.length} 題）` : '📁 選擇遊戲題庫 (CSV)';
+  b.classList.toggle('green', !!questions.length); b.classList.toggle('teal', !questions.length);
+}
 
-            const pendingContainer = document.getElementById('pending-students');
-            if (pendingStudents.length === 0) {
-                pendingContainer.innerHTML = '<div style="color:#999; font-size: 14px;">全員皆已送出</div>';
-            } else {
-                pendingContainer.innerHTML = pendingStudents.map(s => `<div class="pending-tag">${s.team === 'A' ? '🐻' : '🐰'} ${s.name}</div>`).join('');
-            }
-        }
+const currentQ = () => questions[order[qPos]];
 
-        function updateProgress() {
-            const total = connections.length;
-            const answered = total - pendingStudents.length;
-            document.getElementById('progress-bar').innerText = `作答進度：${answered} / ${total} 人`;
-        }
+function nextQuestion() {
+  if (openTest()) { setStatus(`📝 ${STAGE_NAME[openTest()]}進行中，請先到「${STAGE_NAME[openTest()]}」分頁收卷。`); return; }
+  if (qPos >= order.length - 1) {
+    // 錯題再挑戰：把有人答錯的題目再出一次
+    if (!retryAdded && $('retryOn').checked) {
+      retryAdded = true;
+      const wrong = [];
+      for (let i = 0; i < order.length; i++) if (qStats[i] && qStats[i].A.c + qStats[i].B.c < qStats[i].A.t + qStats[i].B.t) wrong.push(i);
+      if (wrong.length) {
+        wrong.forEach(i => { retryOf[order.length] = i; order.push(order[i]); });
+        setStatus(`🔁 錯題再挑戰！共有 ${wrong.length} 題要再挑戰一次。`);
+      }
+    }
+    if (qPos >= order.length - 1) { phase = 'done'; setStatus('🏁 題目已全部發布完畢！請點「🏆 結束遊戲與結算」。'); renderBadges(); return; }
+  }
+  qPos++; phase = 'asking'; curAnswers = new Map();
+  const q = currentQ();
+  qStats[qPos] = { text: q.text, answer: q.answer, type: q.type, retryOf: retryOf[qPos], A: { c: 0, t: 0 }, B: { c: 0, t: 0 }, counts: {} };
+  const base = retryAdded ? Object.keys(retryOf).length : 0;
+  $('qnum').innerHTML = retryOf[qPos] !== undefined
+    ? `<span class="retry">🔁 錯題再挑戰 ${qPos - (order.length - base) + 1} / ${base}</span>（原第 ${retryOf[qPos] + 1} 題）`
+    : `第 ${qPos + 1} / ${order.length - base} 題`;
+  $('qtext').textContent = q.text;
+  renderOptions(false);
+  players.forEach(p => sendQuestion(p));
+  $('joinCard').classList.add('hidden');
+  setStatus('✏️ 作答進行中…全員作答完畢後，按 <kbd>空白鍵</kbd> 公布答案。');
+  renderSide(); updateProgress(); renderBadges();
+}
 
-        function updateRope() {
-            const rateA = currentStats.A.total > 0 ? (currentStats.A.correct / currentStats.A.total) * 100 : 0;
-            const rateB = currentStats.B.total > 0 ? (currentStats.B.correct / currentStats.B.total) * 100 : 0;
-            document.getElementById('rate-a').innerText = rateA.toFixed(1);
-            document.getElementById('rate-b').innerText = rateB.toFixed(1);
-            
-            const diff = rateA - rateB;
-            const position = 50 - (diff / 2); 
-            document.getElementById('rope-mark').style.left = Math.max(10, Math.min(90, position)) + '%';
-        }
+function sendQuestion(p, revealed) {
+  const q = currentQ();
+  const h = p.history[qPos];
+  const isRetry = retryOf[qPos] !== undefined;
+  send(p, { type: 'question', qid: qPos, num: qPos + 1, total: order.length, retry: isRetry, text: q.text, options: q.options,
+            zhuyin: $('zhuyin').checked, answered: h ? h.correct : null, reveal: revealed ? q.answer : null });
+}
 
-        function updateStudentList(isAnsweringPhase = false) {
-            const tbody = document.getElementById('student-list');
-            tbody.innerHTML = '';
-            connections.forEach(s => {
-                let statusText = '等待發布';
-                let bgStyle = '';
-                
-                if (isAnsweringPhase) {
-                    const isPending = pendingStudents.some(p => p.name === s.name);
-                    if (isPending) {
-                        statusText = '⏳ 思考中...';
-                        bgStyle = 'background-color: #fff3cd; color: #856404;';
-                    } else {
-                        statusText = '✅ 已送出';
-                        bgStyle = 'background-color: #d4edda; color: #155724; font-weight: bold;';
-                    }
-                }
+function reveal() {
+  phase = 'revealed';
+  const q = currentQ();
+  renderOptions(true);
+  broadcast({ type: 'reveal', qid: qPos, answer: q.answer, answerText: q.options[q.answer] });
+  const st = qStats[qPos];
+  const tot = st.A.t + st.B.t, ok = st.A.c + st.B.c;
+  const last = qPos >= order.length - 1 && (retryAdded || !$('retryOn').checked);
+  setStatus(`✅ 正確答案是 <b>${q.answer}. ${esc(q.options[q.answer])}</b>（${tot} 人作答，${ok} 人答對）。` +
+            (last ? '這是最後一題，請點「🏆 結束遊戲與結算」！' : '按 <kbd>空白鍵</kbd> 發布下一題。'));
+  renderSide();
+}
 
-                tbody.innerHTML += `<tr id="student-${s.name}">
-                    <td>${s.name}</td>
-                    <td>${s.team === 'A' ? '🐻 熊熊隊' : '🐰 兔兔隊'}</td>
-                    <td style="${bgStyle}">${statusText}</td>
-                </tr>`;
-            });
-        }
+function pull(team) {
+  const size = [...players.values()].filter(p => p.team === team).length || 1;
+  power[team] += PULL_PER_QUESTION / size;
+  updateRope();
+  const el = team === 'A' ? $('teamBear') : $('teamBunny');
+  el.classList.remove('pull'); void el.offsetWidth; el.classList.add('pull');
+  const pop = document.createElement('div');
+  pop.className = 'pop'; pop.textContent = '+1 💪';
+  pop.style.left = team === 'A' ? '12%' : '80%';
+  pop.style.color = team === 'A' ? 'var(--bear)' : 'var(--bunny)';
+  $('scene').appendChild(pop); setTimeout(() => pop.remove(), 1000);
+}
 
-        function resetQuestionStatus() {
-            gameState = 'ready_for_next';
-            pendingStudents = [];
-            cheerStudents = [];
-            renderSidePanels();
-            updateStudentList(false);
-            document.getElementById('progress-bar').innerText = '';
-            document.getElementById('rope-mark').style.left = '50%';
-        }
+function teamRate(t) { let c = 0, n = 0; qStats.forEach(s => { if (s) { c += s[t].c; n += s[t].t; } }); return n ? c / n * 100 : 0; }
+function updateRope() {
+  const diff = Math.max(-100, Math.min(100, power.B - power.A));   // 負 = 往熊熊隊（左）
+  $('tug').style.transform = `translateX(${diff * 0.2}%)`;
+  $('powA').textContent = Math.round(power.A * 10) / 10;
+  $('powB').textContent = Math.round(power.B * 10) / 10;
+  $('rateA').textContent = teamRate('A').toFixed(0); $('rateB').textContent = teamRate('B').toFixed(0);
+}
 
-        function endGameAndShowWinner() {
-            const rateA = globalStats.A.total > 0 ? (globalStats.A.correct / globalStats.A.total) * 100 : 0;
-            const rateB = globalStats.B.total > 0 ? (globalStats.B.correct / globalStats.B.total) * 100 : 0;
-            
-            let winnerIcon = '🤝';
-            let winnerText = '雙方平手！';
-            
-            if (rateA > rateB) {
-                winnerIcon = '🐻';
-                winnerText = `恭喜 熊熊隊 獲勝！<br><span style="font-size:30px">總正確率: ${rateA.toFixed(1)}%</span>`;
-            } else if (rateB > rateA) {
-                winnerIcon = '🐰';
-                winnerText = `恭喜 兔兔隊 獲勝！<br><span style="font-size:30px">總正確率: ${rateB.toFixed(1)}%</span>`;
-            }
+function allAnswered() {
+  const on = [...players.values()].filter(p => p.online);
+  return on.length > 0 && on.every(p => curAnswers.has(p.id));
+}
 
-            document.getElementById('winner-icon').innerText = winnerIcon;
-            document.getElementById('winner-text').innerHTML = winnerText;
-            document.getElementById('celebration-screen').style.display = 'flex';
-        }
+window.addEventListener('keydown', e => {
+  if (e.code !== 'Space' || (e.target.tagName === 'INPUT' && e.target.type === 'text')) return;
+  if (stage !== 'game') return;
+  e.preventDefault();
+  if ($('results').style.display === 'block') return;
+  if (phase === 'noquiz') setStatus('📌 請先載入題庫（📁 選擇遊戲題庫 或 🧪 範例題庫）。');
+  else if (phase === 'ready' || phase === 'revealed') nextQuestion();
+  else if (phase === 'asking') reveal();
+});
 
-        function closeCelebration() {
-            document.getElementById('celebration-screen').style.display = 'none';
-        }
-    </script>
+/* =========================================================
+   前測 / 後測
+   ========================================================= */
+function testQs(s) { return tests[s].qs.map(q => ({ text: q.text, options: q.options })); }
+function sendTest(p, s) {
+  const arr = tests[s].ans[p.id] || [];
+  send(p, { type: 'test', stage: s, title: STAGE_NAME[s], questions: testQs(s), done: arr.length, zhuyin: $('zhuyin').checked });
+}
+
+function loadTestBank(s, text, label) {
+  const t = tests[s];
+  const { list, bad } = parseBank(text);
+  if (!list.length) { alert('讀不到題目，請確認 CSV 格式：題目,選項A,選項B,選項C,選項D,解答,題型'); return; }
+  if (Object.keys(t.ans).length && !confirm(`這份${STAGE_NAME[s]}已經有作答紀錄，換題目會清除紀錄，確定嗎？`)) return;
+  t.qs = list; t.label = label; t.ans = {}; t.status = 'idle';
+  renderTestView();
+  $('tvStatus').innerHTML = `✅ 已載入 ${list.length} 題。學生都加入後，按「▶️ 開始${STAGE_NAME[s]}」。` + badNote(bad);
+}
+$('testCsv').addEventListener('change', async e => {
+  const file = e.target.files[0]; if (!file) return;
+  loadTestBank(stage, await readFile(file), file.name.replace(/\.csv$/i, ''));
+  e.target.value = '';
+});
+$('testSample').onclick = () => loadTestBank(stage, SAMPLE_TEST[stage], `內建乘法${STAGE_NAME[stage]}卷`);
+
+$('testStart').onclick = () => {
+  const s = stage, t = tests[s];
+  if (!t.qs.length) { alert('請先載入題目'); return; }
+  const other = openTest();
+  if (other && other !== s) { alert(`${STAGE_NAME[other]}還在進行中，請先收卷。`); return; }
+  if (phase === 'asking') reveal();
+  t.status = 'open';
+  $('joinCard').classList.add('hidden');
+  players.forEach(p => sendTest(p, s));
+  renderTestView(); renderBadges();
+};
+$('testStop').onclick = () => {
+  const s = stage, t = tests[s];
+  if (t.status !== 'open') return;
+  const unfinished = [...players.values()].filter(p => (t.ans[p.id] || []).length < t.qs.length).length;
+  if (unfinished && !confirm(`還有 ${unfinished} 位學生沒寫完，確定要收卷嗎？（沒寫的題目算答錯）`)) return;
+  t.status = 'closed';
+  broadcast({ type: 'testClosed', stage: s });
+  renderTestView(); renderBadges();
+};
+$('testReset').onclick = () => {
+  const s = stage, t = tests[s];
+  if (!confirm(`確定要清除${STAGE_NAME[s]}的所有作答紀錄嗎？`)) return;
+  if (t.status === 'open') broadcast({ type: 'testClosed', stage: s });
+  t.ans = {}; t.status = 'idle';
+  renderTestView(); renderBadges();
+};
+
+function scoreOf(s, id) {   // 回傳百分比；沒參加回傳 null
+  const t = tests[s], arr = t.ans[id];
+  if (!arr || !arr.length || !t.qs.length) return null;
+  let c = 0; t.qs.forEach((q, i) => { if (arr[i] === q.answer) c++; });
+  return c / t.qs.length * 100;
+}
+
+function renderTestView() {
+  if (stage !== 'pre' && stage !== 'post') return;
+  const s = stage, t = tests[s], name = STAGE_NAME[s];
+  $('tvTitle').textContent = `📝 ${name}`;
+  $('tvHint').innerHTML = s === 'pre'
+    ? '前測在玩遊戲<b>之前</b>做，用來了解學生原本的程度。學生各自作答、一題接一題，<b>不會顯示對錯、也不會拉繩子</b>。'
+    : '後測在玩完遊戲<b>之後</b>做。請用和前測「題型、難度相同，但數字不同」的平行題，才能看出真的學會，而不是記住答案。';
+  $('testSample').textContent = `📦 使用內建乘法${name}卷（10 題）`;
+  $('tvBank').textContent = t.qs.length ? `✅ ${t.label}（${t.qs.length} 題）` : '';
+  $('testStart').textContent = t.status === 'closed' ? `▶️ 重新開放${name}` : `▶️ 開始${name}`;
+  $('testStart').disabled = t.status === 'open' || !t.qs.length;
+  $('testStop').disabled = t.status !== 'open';
+  const badge = $('tvBadge');
+  badge.className = 'badge ' + (t.status === 'open' ? 'open' : t.status === 'closed' ? 'done' : '');
+  badge.textContent = { idle: '未開始', open: '作答中', closed: '已收卷' }[t.status];
+
+  const ps = [...players.values()];
+  const finished = ps.filter(p => (t.ans[p.id] || []).length >= t.qs.length && t.qs.length).length;
+  const took = ps.filter(p => (t.ans[p.id] || []).length).length;
+  if (t.status === 'open') $('tvStatus').innerHTML = `✏️ ${name}作答中…已完成 <b>${finished} / ${ps.length}</b> 人。全部完成後按「⏹ 結束並收卷」。`;
+  else if (t.status === 'closed') {
+    const sc = ps.map(p => scoreOf(s, p.id)).filter(v => v !== null);
+    const avg = sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : 0;
+    $('tvStatus').innerHTML = `✅ ${name}已收卷：${took} 人作答，平均答對率 <b>${avg.toFixed(0)}%</b>。` +
+      (s === 'pre' ? '接著到「② 🎮 拔河遊戲」開始比賽！' : '到「📈 成效報表」看學習成效！');
+  } else if (!t.qs.length) $('tvStatus').innerHTML = '📌 請先載入題目（可用內建乘法卷，或選擇自己的 CSV）。';
+
+  $('tvGrid').innerHTML = ps.length ? ps.sort((a, b) => a.team.localeCompare(b.team) || a.name.localeCompare(b.name)).map(p => {
+    const n = (t.ans[p.id] || []).length, tot = t.qs.length || 1;
+    const done = n >= t.qs.length && t.qs.length;
+    const sc = scoreOf(s, p.id);
+    return `<div class="tcard ${p.team} ${done ? 'done' : ''} ${p.online ? '' : 'off'}">${teamIcon(p.team)} ${esc(p.name)} ${done ? '✅' : ''}
+      <div class="mini"><div style="width:${n / tot * 100}%"></div></div>
+      <small>${n} / ${t.qs.length} 題${t.status === 'closed' && sc !== null ? `・答對 ${Math.round(sc)}%` : ''}</small></div>`;
+  }).join('') : '<span class="empty">等待學生加入...（按右上「📱 加入 QR」顯示 QR Code）</span>';
+
+  $('tvPreview').innerHTML = t.qs.map(q => `<li><span class="q-font">${esc(q.text)}</span>　${Object.entries(q.options).map(([k, v]) => k === q.answer ? `<span class="ans">${k}. ${esc(v)}</span>` : `${k}. ${esc(v)}`).join('　')}<span class="ty">${esc(q.type)}</span></li>`).join('');
+}
+
+/* =========================================================
+   成效報表
+   ========================================================= */
+// 成對 t 檢定的 p 值（雙尾）
+function lgamma(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+  let y = x, tmp = x + 5.5; tmp -= (x + .5) * Math.log(tmp); let ser = 1.000000000190015; for (const v of c) ser += v / ++y; return -tmp + Math.log(2.5066282746310005 * ser / x); }
+function betacf(x, a, b) { let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap; if (Math.abs(d) < 1e-30) d = 1e-30; d = 1 / d; let h = d;
+  for (let m = 1; m <= 200; m++) { const m2 = 2 * m; let aa = m * (b - m) * x / ((qam + m2) * (a + m2)); d = 1 + aa * d; if (Math.abs(d) < 1e-30) d = 1e-30; c = 1 + aa / c; if (Math.abs(c) < 1e-30) c = 1e-30; d = 1 / d; h *= d * c;
+    aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2)); d = 1 + aa * d; if (Math.abs(d) < 1e-30) d = 1e-30; c = 1 + aa / c; if (Math.abs(c) < 1e-30) c = 1e-30; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 3e-12) break; } return h; }
+function ibeta(x, a, b) { if (x <= 0) return 0; if (x >= 1) return 1; const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+  return x < (a + 1) / (a + b + 2) ? bt * betacf(x, a, b) / a : 1 - bt * betacf(1 - x, b, a) / b; }
+const tP = (t, df) => ibeta(df / (df + t * t), df / 2, .5);
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+const pct = v => v === null || v === undefined || isNaN(v) ? '—' : Math.round(v) + '%';
+const signed = v => (v > 0 ? '+' : '') + Math.round(v);
+
+function buildReport() {
+  const ps = [...players.values()];
+  const rows = ps.map(p => {
+    const pre = scoreOf('pre', p.id), post = scoreOf('post', p.id);
+    const gain = pre !== null && post !== null ? post - pre : null;
+    const g = gain !== null && pre < 100 ? gain / (100 - pre) : null;
+    // 錯題再挑戰
+    let rt = 0, rf = 0;
+    Object.entries(retryOf).forEach(([r, o]) => { const h0 = p.history[o], h1 = p.history[r]; if (h0 && !h0.correct && h1) { rt++; if (h1.correct) rf++; } });
+    return { p, pre, post, gain, g, game: p.answered ? p.correct / p.answered * 100 : null, rt, rf };
+  });
+  const paired = rows.filter(r => r.gain !== null);
+  const res = { rows, paired };
+  if (paired.length) {
+    res.mPre = mean(paired.map(r => r.pre)); res.mPost = mean(paired.map(r => r.post));
+    res.mGain = res.mPost - res.mPre;
+    res.classG = res.mPre < 100 ? res.mGain / (100 - res.mPre) : null;
+    res.up = paired.filter(r => r.gain > 0).length; res.same = paired.filter(r => r.gain === 0).length; res.down = paired.filter(r => r.gain < 0).length;
+    if (paired.length >= 2) {
+      const d = paired.map(r => r.gain), sd = Math.sqrt(d.reduce((a, x) => a + (x - res.mGain) ** 2, 0) / (d.length - 1));
+      if (sd > 0) { res.t = res.mGain / (sd / Math.sqrt(d.length)); res.df = d.length - 1; res.p = tP(res.t, res.df); res.dz = res.mGain / sd; }
+    }
+  }
+  // 各題型答對率
+  const types = {};
+  const addType = (key, ty, ok) => { const o = types[ty] || (types[ty] = { pre: [0, 0], post: [0, 0], game: [0, 0] }); o[key][1]++; if (ok) o[key][0]++; };
+  ['pre', 'post'].forEach(s => { const t = tests[s]; Object.values(t.ans).forEach(arr => { if (arr.length) t.qs.forEach((q, i) => addType(s, q.type, arr[i] === q.answer)); }); });
+  qStats.forEach(st => { if (st && st.retryOf === undefined) { for (let i = 0; i < st.A.c + st.B.c; i++) addType('game', st.type, true); for (let i = 0; i < st.A.t + st.B.t - st.A.c - st.B.c; i++) addType('game', st.type, false); } });
+  res.types = types;
+  // 錯題再挑戰總計
+  res.rt = rows.reduce((a, r) => a + r.rt, 0); res.rf = rows.reduce((a, r) => a + r.rf, 0);
+  res.gameQ = qStats.filter(s => s && s.retryOf === undefined).length;
+  return res;
+}
+
+function gLabel(g) { return g >= .7 ? '高' : g >= .3 ? '中等' : g > 0 ? '低' : '無'; }
+function dLabel(d) { const a = Math.abs(d); return a >= .8 ? '大' : a >= .5 ? '中' : a >= .2 ? '小' : '很小'; }
+
+function renderReport() {
+  const R = buildReport();
+  const hasPre = tests.pre.qs.length && Object.keys(tests.pre.ans).length, hasPost = tests.post.qs.length && Object.keys(tests.post.ans).length;
+  let h = `<div class="tv-head noprint" style="justify-content:space-between"><h2>📈 學習成效報表</h2>
+    <div class="row" style="margin:0"><button class="btn teal" onclick="downloadReport()">⬇️ 下載成效報表 (CSV)</button><button class="btn gray" onclick="window.print()">🖨️ 列印 / 存成 PDF</button></div></div>
+    <div class="note">日期：${new Date().toLocaleDateString('zh-TW')}　｜　前測：${esc(tests.pre.label || '—')}　｜　遊戲題庫：${esc(bankLabel || '—')}　｜　後測：${esc(tests.post.label || '—')}</div>`;
+
+  if (!hasPre || !hasPost) {
+    h += `<div class="summary">📌 要看前後測對照，需要<b>前測</b>和<b>後測</b>都有作答紀錄。
+      目前：前測 ${hasPre ? '✅ 已完成' : '❌ 尚無資料'}、後測 ${hasPost ? '✅ 已完成' : '❌ 尚無資料'}。<br>
+      建議流程：① 前測（5 分鐘）→ ② 拔河遊戲（20～25 分鐘）→ ③ 後測（5 分鐘）。</div>`;
+  }
+  if (R.paired.length) {
+    h += `<h3>一、全班整體</h3><div class="kpis">
+      <div class="kpi"><div class="lab">前測平均</div><div class="val" style="color:var(--pre)">${pct(R.mPre)}</div><div class="sub">${R.paired.length} 人前後測都有參加</div></div>
+      <div class="kpi"><div class="lab">後測平均</div><div class="val" style="color:var(--post)">${pct(R.mPost)}</div></div>
+      <div class="kpi"><div class="lab">平均進步</div><div class="val ${R.mGain > 0 ? 'up' : R.mGain < 0 ? 'down' : ''}">${signed(R.mGain)} 分</div><div class="sub">百分點</div></div>
+      <div class="kpi"><div class="lab">標準化進步 g</div><div class="val">${R.classG === null ? '—' : R.classG.toFixed(2)}</div><div class="sub">${R.classG === null ? '前測已滿分' : '進步幅度：' + gLabel(R.classG)}</div></div>
+      <div class="kpi"><div class="lab">進步 / 持平 / 退步</div><div class="val"><span class="up">${R.up}</span> / ${R.same} / <span class="down">${R.down}</span></div><div class="sub">人</div></div>
+    </div>`;
+    let sum = `全班平均答對率從前測的 <b>${pct(R.mPre)}</b> ${R.mGain >= 0 ? '進步到' : '變成'}後測的 <b>${pct(R.mPost)}</b>（${signed(R.mGain)} 個百分點），`
+      + `${R.paired.length} 位學生中有 <b>${R.up} 人進步</b>、${R.same} 人持平、${R.down} 人退步。`;
+    if (R.classG !== null) sum += `<br>標準化進步 g = ${R.classG.toFixed(2)}（${gLabel(R.classG)}；g = 實際進步 ÷ 還能進步的空間，0.3 以上算中等、0.7 以上算高）。`;
+    if (R.p !== undefined) sum += `<br>成對 t 檢定：t(${R.df}) = ${R.t.toFixed(2)}，p ${R.p < .001 ? '< .001' : '= ' + R.p.toFixed(3)}，${R.p < .05 ? '<b>前後測差異達統計顯著</b>' : '前後測差異未達統計顯著（p ≥ .05）'}；效果量 dz = ${R.dz.toFixed(2)}（${dLabel(R.dz)}）。`;
+    if (R.rt) sum += `<br>遊戲中「錯題再挑戰」：第一次答錯的 ${R.rt} 人次中，有 <b>${R.rf} 人次（${pct(R.rf / R.rt * 100)}）</b>第二次答對了。`;
+    h += `<div class="summary">${sum}</div>`;
+  } else if (R.rt) {
+    h += `<div class="summary">遊戲中「錯題再挑戰」：第一次答錯的 ${R.rt} 人次中，有 <b>${R.rf} 人次（${pct(R.rf / R.rt * 100)}）</b>第二次答對了。</div>`;
+  }
+
+  // 題型
+  const tys = Object.keys(R.types);
+  if (tys.length) {
+    const r = (o) => o[1] ? o[0] / o[1] * 100 : null;
+    h += `<h3>二、各題型答對率 <span class="legend" style="font-size:14px;font-weight:normal"><span style="background:var(--pre)"></span>前測<span style="background:var(--post)"></span>後測</span></h3><div class="typebar">`;
+    tys.forEach(ty => {
+      const o = R.types[ty], a = r(o.pre), b = r(o.post);
+      h += `<div class="name">${esc(ty)}</div><div class="bars"><div class="b-pre" style="width:${a || 0}%"></div><div class="b-post" style="width:${b || 0}%"></div></div>
+        <div class="num">${pct(a)} → ${pct(b)} ${a !== null && b !== null ? `<b class="${b - a > 0 ? 'up' : b - a < 0 ? 'down' : ''}">(${signed(b - a)})</b>` : ''}<br><small style="color:var(--muted)">遊戲中 ${pct(r(o.game))}</small></div>`;
+    });
+    h += `</div>`;
+    const weak = tys.map(ty => ({ ty, v: r(R.types[ty].post) })).filter(x => x.v !== null && x.v < 70).sort((a, b) => a.v - b.v);
+    if (weak.length) h += `<div class="summary" style="border-color:#f39c12;background:#fff8ec">💡 後測答對率低於 70% 的題型：${weak.map(w => `<b>${esc(w.ty)}</b>（${pct(w.v)}）`).join('、')}，建議下次課堂再加強。</div>`;
+  }
+
+  // 個人
+  if (R.rows.length) {
+    h += `<h3>三、個人表現</h3><table><tr><th>姓名</th><th>隊伍</th><th class="n">前測</th><th class="n">後測</th><th class="n">進步</th><th class="n">g</th><th class="n">遊戲答對率</th><th class="n">錯題再挑戰</th><th>建議</th></tr>`;
+    R.rows.sort((a, b) => (b.gain ?? -999) - (a.gain ?? -999) || a.p.name.localeCompare(b.p.name)).forEach(r => {
+      let tip = '';
+      if (r.post !== null && r.post < 60) tip = '💡 需要個別協助';
+      else if (r.gain !== null && r.gain < 0) tip = '⚠️ 後測退步，留意';
+      else if (r.gain !== null && r.gain > 0) tip = '👍 有進步';
+      else if (r.post === 100) tip = '🌟 已精熟';
+      if (r.pre === null || r.post === null) tip = (tip ? tip + '・' : '') + '缺' + (r.pre === null ? '前測' : '後測');
+      h += `<tr><td>${esc(r.p.name)}</td><td>${teamIcon(r.p.team)}</td><td class="n">${pct(r.pre)}</td><td class="n">${pct(r.post)}</td>
+        <td class="n ${r.gain > 0 ? 'up' : r.gain < 0 ? 'down' : ''}">${r.gain === null ? '—' : signed(r.gain)}</td><td class="n">${r.g === null ? '—' : r.g.toFixed(2)}</td>
+        <td class="n">${pct(r.game)}</td><td class="n">${r.rt ? `${r.rf} / ${r.rt}` : '—'}</td><td>${tip}</td></tr>`;
+    });
+    h += `</table>`;
+  } else h += `<div class="summary">還沒有學生資料。</div>`;
+
+  // 題目分析
+  const itemRows = [];
+  ['pre', 'post'].forEach(s => { const t = tests[s]; const arrs = Object.values(t.ans).filter(a => a.length);
+    t.qs.forEach((q, i) => { const c = arrs.filter(a => a[i] === q.answer).length; itemRows.push([STAGE_NAME[s], i + 1, q.text, q.type, arrs.length ? c / arrs.length * 100 : null]); }); });
+  if (itemRows.length) {
+    h += `<h3>四、前後測各題答對率</h3><table><tr><th>測驗</th><th>#</th><th>題目</th><th>題型</th><th class="n">答對率</th></tr>` +
+      itemRows.map(r => `<tr style="${r[4] !== null && r[4] < 60 ? 'background:#fff3c4' : ''}"><td>${r[0]}</td><td>${r[1]}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td class="n">${pct(r[4])}</td></tr>`).join('') + '</table>';
+  }
+
+  h += `<h3>📎 解讀提醒</h3><div class="note">
+    ・只玩一次看到的是<b>短期成效</b>；若能在一週後再做一次後測（延宕後測），更能確認是否真的記住。<br>
+    ・沒有對照班時，進步可能部分來自「多練習了一次」，報告中請說明此限制；若要更嚴謹，可讓另一班用一般紙筆練習比較。<br>
+    ・人數少（約 10 人以下）時統計檢定的參考價值有限，以每位學生的變化與題型分析為主。<br>
+    ・前測或後測缺考的學生不列入全班前後測比較。</div>`;
+  $('report').innerHTML = h;
+}
+
+function downloadReport() {
+  const R = buildReport();
+  const tys = Object.keys(R.types);
+  const L = [['數學拔河賽 學習成效報表', new Date().toLocaleDateString('zh-TW')], []];
+  if (R.paired.length) {
+    L.push(['前後測都參加人數', R.paired.length], ['前測平均(%)', R.mPre.toFixed(1)], ['後測平均(%)', R.mPost.toFixed(1)], ['平均進步(百分點)', R.mGain.toFixed(1)],
+           ['標準化進步 g', R.classG === null ? '' : R.classG.toFixed(2)], ['進步/持平/退步人數', `${R.up}/${R.same}/${R.down}`]);
+    if (R.p !== undefined) L.push(['成對t檢定', `t(${R.df})=${R.t.toFixed(2)}`, `p=${R.p.toFixed(4)}`, `dz=${R.dz.toFixed(2)}`]);
+    L.push([]);
+  }
+  if (R.rt) L.push(['錯題再挑戰', `第二次答對 ${R.rf} / ${R.rt} 人次`], []);
+  L.push(['題型', '前測答對率(%)', '後測答對率(%)', '遊戲答對率(%)']);
+  const r = o => o[1] ? (o[0] / o[1] * 100).toFixed(1) : '';
+  tys.forEach(ty => L.push([ty, r(R.types[ty].pre), r(R.types[ty].post), r(R.types[ty].game)]));
+  L.push([]);
+  const preQ = tests.pre.qs.map((_, i) => `前測Q${i + 1}`), postQ = tests.post.qs.map((_, i) => `後測Q${i + 1}`);
+  L.push(['姓名', '隊伍', '前測(%)', '後測(%)', '進步', 'g', '遊戲答對', '遊戲作答', '錯題再挑戰答對', '錯題再挑戰次數', ...preQ, ...postQ]);
+  R.rows.forEach(x => {
+    const mark = (s, i) => { const a = (tests[s].ans[x.p.id] || [])[i]; return a ? a + (a === tests[s].qs[i].answer ? '○' : '✕') : ''; };
+    L.push([x.p.name, x.p.team === 'A' ? '熊熊隊' : '兔兔隊', x.pre === null ? '' : x.pre.toFixed(0), x.post === null ? '' : x.post.toFixed(0),
+      x.gain === null ? '' : x.gain.toFixed(0), x.g === null ? '' : x.g.toFixed(2), x.p.correct, x.p.answered, x.rf, x.rt,
+      ...tests.pre.qs.map((_, i) => mark('pre', i)), ...tests.post.qs.map((_, i) => mark('post', i))]);
+  });
+  downloadCSV(L, `數學拔河賽_學習成效報表_${new Date().toLocaleDateString('sv')}.csv`);
+}
+
+function downloadCSV(lines, filename) {
+  const csv = '\uFEFF' + lines.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = filename; a.click();
+}
+
+/* =========================================================
+   畫面
+   ========================================================= */
+function setStatus(html) { $('status').innerHTML = html; }
+
+function switchStage(s) {
+  stage = s;
+  document.querySelectorAll('nav.stages button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+  $('gameView').classList.toggle('hidden', s !== 'game');
+  $('testView').classList.toggle('hidden', s !== 'pre' && s !== 'post');
+  $('reportView').classList.toggle('hidden', s !== 'report');
+  $('main').classList.toggle('wide', s === 'report');
+  $('pendingCard').classList.toggle('hidden', s !== 'game');
+  $('cheerCard').classList.toggle('hidden', s !== 'game');
+  if (s === 'report') { $('joinCard').classList.add('hidden'); renderReport(); }
+  renderTestView();
+}
+document.querySelectorAll('nav.stages button').forEach(b => b.onclick = () => switchStage(b.dataset.s));
+
+function renderBadges() {
+  ['pre', 'post'].forEach(s => {
+    const st = tests[s].status, el = $('bdg-' + s);
+    el.className = 'badge ' + (st === 'open' ? 'open' : st === 'closed' ? 'done' : '');
+    el.textContent = { idle: '未開始', open: '作答中', closed: '已收卷' }[st];
+  });
+  const g = $('bdg-game');
+  const started = qStats.length > 0;
+  g.className = 'badge ' + (phase === 'done' ? 'done' : started ? 'open' : '');
+  g.textContent = phase === 'done' ? '已結束' : started ? `第 ${qPos + 1} 題` : '未開始';
+}
+
+function renderOptions(showAnswer) {
+  if (qPos < 0) return;
+  const q = currentQ(); const st = qStats[qPos];
+  const total = curAnswers.size || 1;
+  $('options').innerHTML = Object.entries(q.options).map(([k, v]) => {
+    const n = st.counts[k] || 0;
+    return `<div class="opt ${showAnswer && k === q.answer ? 'correct' : ''}">
+      <div class="bar" style="width:${showAnswer ? n / total * 100 : 0}%"></div>
+      <b>${k}.</b><span class="txt q-font">${esc(v)}</span>
+      ${showAnswer ? `<span class="cnt">${n} 人</span>` : ''}</div>`;
+  }).join('');
+}
+
+function tag(p) { return `<span class="tag ${p.online ? '' : 'off'}">${teamIcon(p.team)} ${esc(p.name)}</span>`; }
+
+function renderSide() {
+  const all = [...players.values()];
+  $('cntA').textContent = all.filter(p => p.team === 'A').length;
+  $('cntB').textContent = all.filter(p => p.team === 'B').length;
+  $('rosterList').innerHTML = all.length
+    ? all.sort((a, b) => a.team.localeCompare(b.team)).map(p => `<span class="tag kick ${p.online ? '' : 'off'}" data-id="${esc(p.id)}" style="background:${p.team === 'A' ? 'var(--bear-bg)' : 'var(--bunny-bg)'}">${teamIcon(p.team)} ${esc(p.name)}</span>`).join('')
+    : '<span class="empty">等待學生加入...</span>';
+
+  if (phase === 'asking' || (phase === 'revealed' && qPos >= 0)) {
+    const pend = all.filter(p => !curAnswers.has(p.id));
+    $('pendingList').innerHTML = pend.length ? pend.map(tag).join('') : '<span class="empty">全員皆已送出 🎉</span>';
+    const wrong = all.filter(p => p.history[qPos] && !p.history[qPos].correct);
+    $('cheerList').innerHTML = wrong.length ? wrong.map(tag).join('') : '<span class="empty">本題皆已掌握 👍</span>';
+  } else {
+    $('pendingList').innerHTML = '<span class="empty">無</span>';
+    $('cheerList').innerHTML = '<span class="empty">本題尚未有需要協助的學生</span>';
+  }
+}
+
+$('rosterList').addEventListener('click', e => {
+  const t = e.target.closest('.kick'); if (!t || !e.shiftKey) return;
+  const p = players.get(t.dataset.id);
+  if (p && confirm(`要移除「${p.name}」嗎？`)) {
+    send(p, { type: 'reject', reason: '老師已將你移出遊戲，可以重新加入。' });
+    players.delete(p.id); renderSide(); updateProgress(); renderTestView();
+  }
+});
+
+function updateProgress() {
+  if (phase !== 'asking' && phase !== 'revealed') { $('progress').firstElementChild.style.width = '0'; $('progressText').textContent = ''; return; }
+  const total = [...players.values()].filter(p => p.online || curAnswers.has(p.id)).length;
+  const n = curAnswers.size;
+  $('progress').firstElementChild.style.width = (total ? n / total * 100 : 0) + '%';
+  $('progressText').textContent = `作答進度：${n} / ${total} 人`;
+}
+
+/* ---------- QR Code ---------- */
+function defaultStudentUrl() {
+  const saved = localStorage.getItem('mtw-student-url');
+  if (saved) return saved;
+  if (location.protocol.startsWith('http')) return new URL('student.html', location.href).href.split('?')[0];
+  return '';
+}
+function renderQR() {
+  const base = $('studentUrl').value.trim();
+  if (!base) { $('qr').innerHTML = '<div style="width:200px;line-height:1.5;padding:20px;font-size:14px;color:#a33">請在右方填入學生網址<br>（例如 https://你的網站/student.html）</div>'; return; }
+  let url = base + (base.includes('?') ? '&' : '?') + 'code=' + code;
+  if (_pp.get('peerhost')) url += '&' + ['peerhost', 'peerport', 'peerpath', 'peersecure'].filter(k => _pp.get(k)).map(k => k + '=' + encodeURIComponent(_pp.get(k))).join('&');
+  if (!window.qrcode) { $('qr').innerHTML = '<div style="width:200px;line-height:1.5;padding:20px;font-size:14px">QR Code 程式沒有載入，請學生直接輸入網址與代碼</div>'; return; }
+  const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+  $('qr').innerHTML = qr.createImgTag(6, 0);
+}
+$('studentUrl').value = defaultStudentUrl();
+$('studentUrl').addEventListener('input', () => { localStorage.setItem('mtw-student-url', $('studentUrl').value.trim()); renderQR(); });
+$('qrBtn').onclick = () => { $('joinCard').classList.toggle('hidden'); };
+
+/* ---------- 注音 ---------- */
+$('zhuyin').addEventListener('change', () => {
+  document.body.classList.toggle('zhuyin', $('zhuyin').checked);
+  localStorage.setItem('mtw-zhuyin', $('zhuyin').checked ? '1' : '');
+  broadcast({ type: 'zhuyin', on: $('zhuyin').checked });
+});
+if (localStorage.getItem('mtw-zhuyin')) { $('zhuyin').checked = true; document.body.classList.add('zhuyin'); }
+
+/* =========================================================
+   遊戲結算
+   ========================================================= */
+$('endBtn').onclick = () => {
+  if (phase === 'asking') reveal();
+  if (qStats.length) phase = 'done';
+  renderBadges();
+  const rA = teamRate('A'), rB = teamRate('B');
+  let icon = '🤝', text = '雙方平手！';
+  let diff = power.A - power.B;
+  if (Math.abs(diff) <= 0.001) diff = rA - rB;   // 拉力相同時，比正確率
+  if (Math.abs(diff) > 0.001) { const w = diff > 0 ? 'A' : 'B'; icon = teamIcon(w); text = `恭喜 ${w === 'A' ? '熊熊隊' : '兔兔隊'} 獲勝！`; }
+  $('winIcon').textContent = icon; $('winText').textContent = text;
+  $('winSub').textContent = `🐻 熊熊隊：${Math.round(power.A)} 力・正確率 ${rA.toFixed(1)}%　｜　🐰 兔兔隊：${Math.round(power.B)} 力・正確率 ${rB.toFixed(1)}%`;
+
+  const ps = [...players.values()].sort((a, b) => b.correct - a.correct || a.name.localeCompare(b.name));
+  $('tblPlayers').innerHTML = '<tr><th>姓名</th><th>隊伍</th><th>答對</th><th>作答</th><th>正確率</th></tr>' +
+    (ps.map(p => `<tr><td>${esc(p.name)}</td><td>${teamIcon(p.team)}</td><td>${p.correct}</td><td>${p.answered}</td><td>${p.answered ? Math.round(p.correct / p.answered * 100) : 0}%</td></tr>`).join('') || '<tr><td colspan=5>沒有學生</td></tr>');
+  $('tblQuestions').innerHTML = '<tr><th>#</th><th>題目</th><th>答案</th><th>正確率</th></tr>' +
+    (qStats.map((s, i) => { const n = s.A.t + s.B.t, c = s.A.c + s.B.c; const pc = n ? Math.round(c / n * 100) : 0;
+      return `<tr style="${pc < 60 && n ? 'background:#fff3c4' : ''}"><td>${s.retryOf !== undefined ? '🔁' : i + 1}</td><td>${esc(s.text)}</td><td>${s.answer}</td><td>${pc}%（${c}/${n}）</td></tr>`; }).join('') || '<tr><td colspan=4>尚未出題</td></tr>');
+
+  $('results').style.display = 'block';
+  broadcast({ type: 'end', winner: Math.abs(diff) > 0.001 ? (diff > 0 ? 'A' : 'B') : null });
+  players.forEach(p => send(p, { type: 'myscore', correct: p.correct, answered: p.answered }));
+  for (let i = 0; i < 60; i++) {
+    const c = document.createElement('div'); c.className = 'confetti';
+    c.textContent = ['🎉', '⭐', '🎊', icon][i % 4];
+    c.style.left = Math.random() * 100 + 'vw'; c.style.animationDuration = 2 + Math.random() * 3 + 's'; c.style.animationDelay = Math.random() * 1.5 + 's';
+    document.body.appendChild(c); setTimeout(() => c.remove(), 6000);
+  }
+};
+$('closeRes').onclick = () => { $('results').style.display = 'none'; };
+$('toPost').onclick = () => { $('results').style.display = 'none'; switchStage('post'); };
+$('newGame').onclick = () => { $('results').style.display = 'none'; resetGame(); setStatus(questions.length ? '🔄 新的一局！按 <kbd>空白鍵</kbd> 發布第一題。' : '📌 請先載入題庫。'); };
+$('dlBtn').onclick = () => {
+  const lines = [['姓名', '隊伍', '答對', '作答', ...qStats.map((s, i) => s.retryOf !== undefined ? `再挑戰(原Q${s.retryOf + 1})` : `Q${i + 1}`)]];
+  players.forEach(p => lines.push([p.name, p.team === 'A' ? '熊熊隊' : '兔兔隊', p.correct, p.answered,
+    ...qStats.map((s, i) => p.history[i] ? `${p.history[i].choice}${p.history[i].correct ? '○' : '✕'}` : '')]));
+  lines.push([]);
+  lines.push(['題號', '題目', '題型', '答案', '正確率']);
+  qStats.forEach((s, i) => { const n = s.A.t + s.B.t, c = s.A.c + s.B.c; lines.push([s.retryOf !== undefined ? `再挑戰(原Q${s.retryOf + 1})` : `Q${i + 1}`, s.text, s.type, s.answer, n ? Math.round(c / n * 100) + '%' : '']); });
+  downloadCSV(lines, `數學拔河賽_遊戲成績_${new Date().toLocaleDateString('sv')}.csv`);
+};
+
+/* =========================================================
+   自動保存（不小心關掉或重新整理也不會遺失）
+   ========================================================= */
+function saveState() {
+  const data = {
+    savedAt: Date.now(), code, questions, bankLabel, order, retryOf, retryAdded, qPos, phase, power, qStats, tests,
+    players: [...players.values()].map(p => ({ id: p.id, name: p.name, team: p.team, correct: p.correct, answered: p.answered, history: p.history }))
+  };
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {}
+}
+function restoreState() {
+  let d; try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { return null; }
+  if (!d || Date.now() - d.savedAt > 12 * 3600 * 1000) return null;
+  const hasData = d.players.length || d.qStats.length || Object.keys(d.tests.pre.ans).length || Object.keys(d.tests.post.ans).length;
+  if (!hasData) return null;
+  const when = new Date(d.savedAt).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+  if (!confirm(`找到 ${when} 的上課紀錄（${d.players.length} 位學生），要接著使用嗎？\n\n按「取消」會開始全新的一堂課。`)) { localStorage.removeItem(SAVE_KEY); return null; }
+  questions = d.questions; bankLabel = d.bankLabel; order = d.order; retryOf = d.retryOf; retryAdded = d.retryAdded;
+  qPos = d.qPos; power = d.power; qStats = d.qStats;
+  phase = d.phase === 'asking' ? 'revealed' : d.phase;     // 上次正在作答的題目，視為已結束
+  ['pre', 'post'].forEach(s => Object.assign(tests[s], d.tests[s]));
+  d.players.forEach(p => players.set(p.id, { ...p, online: false }));
+  if (qPos >= 0) { $('qnum').textContent = `第 ${qPos + 1} 題（已恢復）`; $('qtext').textContent = currentQ().text; curAnswers = new Map(players.size ? [...players.values()].filter(p => p.history[qPos]).map(p => [p.id, p.history[qPos].choice]) : []); renderOptions(true); }
+  setStatus(questions.length ? '♻️ 已恢復上次的紀錄。學生重新整理頁面就會自動回來；按 <kbd>空白鍵</kbd> 繼續下一題。' : '♻️ 已恢復上次的紀錄。');
+  return d.code;
+}
+setInterval(saveState, 3000);
+window.addEventListener('beforeunload', e => { saveState(); if (players.size) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------- 啟動 ---------- */
+function showLibError() {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:9999;background:#d32f2f;color:#fff;padding:18px 24px;font-size:20px;font-weight:bold;line-height:1.7;text-align:left';
+  d.innerHTML = '⚠️ 連線程式沒有載入，所以無法顯示連線代碼。<br><span style="font-size:16px;font-weight:normal">請確認：① 先把壓縮檔「解壓縮」，不要直接在壓縮檔裡點開；② <b>lib 資料夾</b>要和這個 html 檔放在同一個資料夾；③ 電腦有連上網路。<br>建議用 Chrome 或 Edge 開啟。</span>';
+  document.body.appendChild(d);
+}
+const restoredCode = restoreState();
+if (window.Peer) startPeer(restoredCode || undefined); else showLibError();
+renderBankBtn(); updateRope(); renderSide(); renderBadges(); updateProgress();
+</script>
 </body>
 </html>
