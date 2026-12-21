@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>數學拔河賽 - 老師平板遙控器</title>
+<script src="lib/peerjs.min.js"></script>
+<script>if (!window.Peer) document.write('<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"><\/script>');</script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: "Noto Sans TC", "微軟正黑體", "PingFang TC", sans-serif; background: #f4f0ff; color: #333; }
+  header { background: #7d5fd3; color: #fff; padding: 10px 16px; display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 20px; margin: 0; }
+  header .net { margin-left: auto; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #7CFC9A; display: inline-block; }
+  .dot.off { background: #ff6b6b; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 14px; }
+  .card { background: #fff; border-radius: 18px; padding: 16px; box-shadow: 0 3px 10px rgba(0,0,0,.06); margin-bottom: 14px; }
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px; }
+  .tabs button { border: 3px solid #ddd4f5; background: #fff; border-radius: 14px; padding: 10px 4px; font-size: 16px; font-weight: bold; color: #6a5a99; font-family: inherit; }
+  .tabs button.on { border-color: #7d5fd3; background: #efe9ff; color: #5a3fb3; }
+  .tabs small { display: block; font-size: 11px; font-weight: normal; color: #999; }
+  .tabs small.open { color: #d33; font-weight: bold; }
+  button.big { width: 100%; border: none; border-radius: 22px; padding: 26px 10px; font-size: 32px; font-weight: bold; color: #fff; background: #e0336b; box-shadow: 0 6px 0 #a81f4c; font-family: inherit; }
+  button.big:active { transform: translateY(4px); box-shadow: 0 2px 0 #a81f4c; }
+  button.big:disabled { background: #c9c9c9; box-shadow: none; }
+  button.big.reveal { background: #2e9d5b; box-shadow: 0 6px 0 #1d6b3c; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .btn { border: none; border-radius: 12px; padding: 13px 8px; font-size: 16px; font-weight: bold; color: #fff; background: #3a8dde; font-family: inherit; }
+  .btn:disabled { background: #ccc; }
+  .btn.teal { background: #17a2b8; } .btn.orange { background: #f39c12; } .btn.gray { background: #8f99a3; } .btn.green { background: #3cb371; } .btn.red { background: #e5534b; }
+  label.btn { text-align: center; display: block; }
+  input[type=file] { display: none; }
+  .prog { height: 14px; background: #eee; border-radius: 7px; overflow: hidden; margin: 12px 0 4px; }
+  .prog div { height: 100%; background: linear-gradient(90deg, #6cc3ff, #3a8dde); width: 0; transition: width .3s; }
+  .muted { color: #888; font-size: 14px; }
+  .status { background: #fff6d6; border-radius: 10px; padding: 8px 12px; font-size: 15px; color: #7a5b00; font-weight: bold; margin-top: 10px; }
+  .qtext { font-size: 22px; font-weight: bold; margin: 6px 0 10px; line-height: 1.6; }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .opt { border: 2px solid #cfe3f7; border-radius: 10px; padding: 8px 10px; font-size: 18px; display: flex; justify-content: space-between; }
+  .opt.ans { border-color: #3cb371; background: #e8f8ee; font-weight: bold; }
+  .opt small { color: #888; }
+  .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .tag { padding: 3px 9px; border-radius: 8px; font-size: 14px; font-weight: bold; }
+  .t-pend { background: #dcebff; color: #1e5aa8; } .t-cheer { background: #fff3c4; color: #8a6500; }
+  .sec { font-weight: bold; margin-top: 12px; }
+  .row { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+  .score { display: flex; gap: 10px; font-weight: bold; font-size: 17px; }
+  .score span:first-child { color: #8d5a2b; } .score span:last-child { color: #d6457f; }
+  .switch { display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 16px; }
+  .switch input { width: 22px; height: 22px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; margin-top: 10px; }
+  .pc { border-radius: 10px; padding: 6px 8px; font-size: 14px; font-weight: bold; background: #f3f3f3; }
+  .pc.A { background: #f3e3d1; } .pc.B { background: #fde3ee; } .pc.done { outline: 2px solid #3cb371; } .pc.off { opacity: .45; }
+  #login input { width: 100%; padding: 14px; font-size: 22px; border: 2px solid #cbbcf3; border-radius: 12px; margin: 6px 0; text-align: center; letter-spacing: 4px; font-family: inherit; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header><h1>🎮 數學拔河賽遙控器</h1><div class="net"><span class="dot off" id="dot"></span><span id="netText">未連線</span></div></header>
+
+<div class="wrap">
+  <!-- 登入 -->
+  <div class="card" id="login">
+    <h2 style="margin-top:0">連到大螢幕</h2>
+    <p class="muted">在大螢幕按「🎮 平板遙控」，用這台平板掃 QR Code 就會自動填好。</p>
+    <input id="code" inputmode="numeric" maxlength="5" placeholder="連線代碼（5 碼）">
+    <input id="pin" inputmode="numeric" maxlength="4" placeholder="遙控密碼（4 碼）">
+    <button class="big" id="goBtn" style="font-size:24px;padding:16px">連線</button>
+    <p id="msg" style="font-weight:bold;color:#d33"></p>
+  </div>
+
+  <!-- 遙控 -->
+  <div id="panel" class="hidden">
+    <div class="tabs" id="tabs">
+      <button data-s="pre">① 前測<small id="tb-pre"></small></button>
+      <button data-s="game">② 遊戲<small id="tb-game"></small></button>
+      <button data-s="post">③ 後測<small id="tb-post"></small></button>
+      <button data-s="report">📈 報表<small></small></button>
+    </div>
+
+    <!-- 遊戲 -->
+    <div id="vGame">
+      <div class="card">
+        <button class="big" id="mainBtn">▶️ 發布第一題</button>
+        <div class="prog"><div id="progBar"></div></div>
+        <div class="row"><span class="muted" id="progText"></span><div class="score"><span id="scA">🐻 0</span><span id="scB">🐰 0</span></div></div>
+        <div class="status" id="status"></div>
+      </div>
+      <div class="card" id="qCard">
+        <div class="muted" id="qnum"></div>
+        <div class="qtext" id="qtext"></div>
+        <div class="opts" id="opts"></div>
+        <div class="sec">⏳ 思考中 <span class="muted" id="pendN"></span></div><div class="tags" id="pend"></div>
+        <div class="sec">💡 學習加油區</div><div class="tags" id="cheer"></div>
+      </div>
+      <div class="card">
+        <div class="muted">題庫：<b id="bank">尚未載入</b></div>
+        <div class="btns">
+          <label class="btn teal">📁 選擇題庫 CSV<input type="file" id="gameCsv" accept=".csv,text/csv"></label>
+          <button class="btn gray" id="sampleGame">🧪 範例題庫</button>
+          <button class="btn orange" id="endBtn">🏆 結束遊戲與結算</button>
+          <button class="btn gray" id="closeRes">關閉結算畫面</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 前測 / 後測 -->
+    <div id="vTest" class="hidden">
+      <div class="card">
+        <h2 style="margin:0 0 6px" id="tTitle">📝 前測</h2>
+        <div class="muted">題目：<b id="tBank">尚未載入</b></div>
+        <div class="btns">
+          <button class="btn gray" id="tSample">📦 內建乘法卷</button>
+          <label class="btn teal">📁 選擇 CSV<input type="file" id="testCsv" accept=".csv,text/csv"></label>
+        </div>
+        <button class="big" id="tStart" style="margin-top:12px;background:#3cb371;box-shadow:0 6px 0 #26814f">▶️ 開始</button>
+        <button class="big hidden" id="tStop" style="margin-top:12px;background:#e5534b;box-shadow:0 6px 0 #a8332d">⏹ 收卷</button>
+        <div class="prog"><div id="tBar"></div></div>
+        <div class="muted" id="tText"></div>
+        <div class="grid" id="tGrid"></div>
+      </div>
+    </div>
+
+    <!-- 報表 -->
+    <div id="vReport" class="hidden">
+      <div class="card"><h2 style="margin-top:0">📈 成效報表</h2><p>報表已顯示在大螢幕上。要下載或列印，請在電腦上按「⬇️ 下載成效報表」或「🖨️ 列印」。</p></div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <label class="switch"><input type="checkbox" id="zhuyin"> 注音</label>
+        <button class="btn green" id="qrBtn" style="flex:1">📱 大螢幕顯示／隱藏加入 QR</button>
+      </div>
+      <p class="muted" style="margin-bottom:0">連線代碼 <b id="codeShow"></b>・🐻 <span id="nA">0</span> 人・🐰 <span id="nB">0</span> 人</p>
+    </div>
+  </div>
+</div>
+
+<script>
+const PEER_PREFIX = 'mathtug-v2-';
+const _pp = new URLSearchParams(location.search);
+const PEER_OPTS = _pp.get('peerhost') ? { host: _pp.get('peerhost'), port: +(_pp.get('peerport') || 443), path: _pp.get('peerpath') || '/', secure: _pp.get('peersecure') !== '0', debug: 1 } : { debug: 1 };
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NAME = { pre: '前測', post: '後測', game: '拔河遊戲', report: '報表' };
+
+let peer = null, conn = null, cfg = null, ok = false, retry = null, S = null, view = 'game';
+
+/* ---------- 登入 ---------- */
+$('code').value = _pp.get('code') || '';
+$('pin').value = _pp.get('pin') || '';
+const saved = JSON.parse(sessionStorage.getItem('mtw-remote') || 'null');
+$('goBtn').onclick = () => {
+  const code = $('code').value.trim(), pin = $('pin').value.trim();
+  if (!/^\d{5}$/.test(code) || !/^\d{4}$/.test(pin)) { $('msg').textContent = '請輸入 5 碼連線代碼和 4 碼遙控密碼'; return; }
+  cfg = { code, pin }; connect();
+};
+
+function connect() {
+  clearTimeout(retry);
+  if (!window.Peer) { $('msg').textContent = '連線程式沒有載入，請確認 lib 資料夾和網路。'; return; }
+  $('msg').textContent = '連線中…';
+  if (!peer || peer.destroyed) {
+    peer = new Peer(PEER_OPTS);
+    peer.on('open', openConn);
+    peer.on('error', err => {
+      if (err.type === 'peer-unavailable' && !ok) { $('msg').textContent = '找不到大螢幕，請確認連線代碼。'; return; }
+      later();
+    });
+    peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => peer.reconnect(), 1500); });
+  } else if (peer.open) openConn();
+}
+function openConn() {
+  if (conn) { try { conn.close(); } catch (e) {} }
+  const c = conn = peer.connect(PEER_PREFIX + cfg.code, { reliable: true });
+  c.on('open', () => c.send({ type: 'remote', pin: cfg.pin }));
+  c.on('data', onData);
+  c.on('close', () => { if (c === conn) later(); });
+}
+function later() { setNet(false); if (ok) { clearTimeout(retry); retry = setTimeout(connect, 2500); } }
+function setNet(on) { $('dot').className = 'dot' + (on ? '' : ' off'); $('netText').textContent = on ? '已連線' : (ok ? '重新連線中…' : '未連線'); }
+
+function onData(m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.type === 'remoteBad') { $('msg').textContent = '遙控密碼不對，請看大螢幕上的 4 碼密碼。'; try { conn.close(); } catch (e) {} return; }
+  if (m.type === 'remoteOk') {
+    ok = true; setNet(true);
+    sessionStorage.setItem('mtw-remote', JSON.stringify(cfg));
+    $('login').classList.add('hidden'); $('panel').classList.remove('hidden');
+    return;
+  }
+  if (m.type === 'rstate') { S = m; render(); }
+  if (m.type === 'remoteReset') {
+    ok = false; clearTimeout(retry); sessionStorage.removeItem('mtw-remote');
+    try { conn.close(); } catch (e) {}
+    setNet(false); $('panel').classList.add('hidden'); $('login').classList.remove('hidden');
+    $('code').value = ''; $('pin').value = '';
+    $('msg').textContent = '老師開始了新的一堂課，請在大螢幕按「🎮 平板遙控」重新掃描 QR Code。';
+  }
+}
+
+function cmd(action, extra = {}) {
+  if (!conn || !conn.open) { later(); return; }
+  conn.send({ type: 'cmd', action, ...extra });
+  if (navigator.vibrate) navigator.vibrate(30);
+}
+
+/* ---------- 畫面 ---------- */
+function showView(s) {
+  view = s;
+  $('vGame').classList.toggle('hidden', s !== 'game');
+  $('vTest').classList.toggle('hidden', s !== 'pre' && s !== 'post');
+  $('vReport').classList.toggle('hidden', s !== 'report');
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { showView(b.dataset.s); cmd('stage', { stage: b.dataset.s }); });
+
+function render() {
+  if (!S) return;
+  if (S.stage !== view) showView(S.stage);
+  $('codeShow').textContent = S.code; $('nA').textContent = S.teams.A; $('nB').textContent = S.teams.B;
+  $('zhuyin').checked = S.zhuyin;
+  ['pre', 'post'].forEach(s => { const t = S.tests[s], el = $('tb-' + s);
+    el.textContent = { idle: '未開始', open: '作答中', closed: '已收卷' }[t.status]; el.className = t.status === 'open' ? 'open' : ''; });
+  $('tb-game').textContent = S.phase === 'done' ? '已結束' : S.phase === 'asking' || S.phase === 'revealed' ? '進行中' : '';
+
+  // 遊戲
+  const mb = $('mainBtn');
+  mb.textContent = S.results ? '🏆 結算畫面中' : S.main.text; mb.disabled = S.main.off || S.results;
+  mb.classList.toggle('reveal', S.phase === 'asking');
+  $('progBar').style.width = (S.total ? S.answered / S.total * 100 : 0) + '%';
+  $('progText').textContent = S.q ? `已作答 ${S.answered} / ${S.total} 人` : '';
+  $('scA').textContent = '🐻 ' + S.power.A + ' 力'; $('scB').textContent = '🐰 ' + S.power.B + ' 力';
+  $('status').textContent = S.status;
+  $('bank').textContent = S.bank || '尚未載入';
+  $('qCard').classList.toggle('hidden', !S.q);
+  if (S.q) {
+    $('qnum').textContent = S.qnum + '（只有老師看得到答案）';
+    $('qtext').textContent = S.q.text;
+    $('opts').innerHTML = Object.entries(S.q.options).map(([k, v]) => `<div class="opt ${k === S.q.answer ? 'ans' : ''}"><span>${k}. ${esc(v)}${k === S.q.answer ? ' ✔' : ''}</span><small>${S.q.counts[k] || 0} 人</small></div>`).join('');
+    $('pendN').textContent = S.pending.length ? `（${S.pending.length} 人）` : '';
+    $('pend').innerHTML = S.pending.length ? S.pending.map(n => `<span class="tag t-pend">${esc(n)}</span>`).join('') : '<span class="muted">全員皆已送出 🎉</span>';
+    $('cheer').innerHTML = S.cheer.length ? S.cheer.map(n => `<span class="tag t-cheer">${esc(n)}</span>`).join('') : '<span class="muted">目前沒有</span>';
+  }
+
+  // 前後測
+  if (view === 'pre' || view === 'post') {
+    const t = S.tests[view], name = NAME[view];
+    $('tTitle').textContent = '📝 ' + name;
+    $('tBank').textContent = t.n ? `${t.label}（${t.n} 題）` : '尚未載入';
+    $('tSample').textContent = `📦 內建乘法${name}卷`;
+    $('tStart').classList.toggle('hidden', t.status === 'open');
+    $('tStop').classList.toggle('hidden', t.status !== 'open');
+    $('tStart').textContent = t.status === 'closed' ? `▶️ 重新開放${name}` : `▶️ 開始${name}`;
+    $('tStart').disabled = !t.n;
+    const total = t.people.length;
+    $('tBar').style.width = (total ? t.done / total * 100 : 0) + '%';
+    $('tText').textContent = t.status === 'open' ? `已完成 ${t.done} / ${total} 人` : t.status === 'closed' ? `已收卷，${t.took} 人作答` : '';
+    $('tGrid').innerHTML = t.people.map(p => `<div class="pc ${p.team} ${t.n && p.n >= t.n ? 'done' : ''} ${p.online ? '' : 'off'}">${p.team === 'A' ? '🐻' : '🐰'} ${esc(p.name)}<br><span class="muted">${p.n} / ${t.n}</span></div>`).join('');
+  }
+}
+
+/* ---------- 按鈕 ---------- */
+$('mainBtn').onclick = () => cmd('main');
+$('sampleGame').onclick = () => { if (S && S.bank && !confirm('換成範例題庫會清除目前的遊戲紀錄，確定嗎？')) return; cmd('sampleGame'); };
+$('endBtn').onclick = () => { if (confirm('確定要結束遊戲並在大螢幕顯示結算嗎？')) cmd('end'); };
+$('closeRes').onclick = () => cmd('closeResults');
+$('qrBtn').onclick = () => cmd('qr');
+$('zhuyin').onchange = () => cmd('zhuyin', { on: $('zhuyin').checked });
+$('tSample').onclick = () => {
+  const t = S && S.tests[view];
+  if (t && t.took && !confirm(`這份${NAME[view]}已經有作答紀錄，換題目會清除紀錄，確定嗎？`)) return;
+  cmd('sampleTest', { stage: view });
+};
+$('tStart').onclick = () => cmd('testStart', { stage: view });
+$('tStop').onclick = () => {
+  const t = S && S.tests[view];
+  const left = t ? t.people.length - t.done : 0;
+  if (left > 0 && !confirm(`還有 ${left} 位學生沒寫完，確定要收卷嗎？（沒寫的題目算答錯）`)) return;
+  cmd('testStop', { stage: view });
+};
+async function readCsv(file) {
+  const buf = await file.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('big5').decode(buf); }
+}
+$('gameCsv').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (S && S.bank && !confirm('載入新題庫會清除目前的遊戲紀錄，確定嗎？')) { e.target.value = ''; return; }
+  cmd('loadGame', { text: await readCsv(f), name: f.name.replace(/\.csv$/i, '') }); e.target.value = '';
+};
+$('testCsv').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const t = S && S.tests[view];
+  if (t && t.took && !confirm(`這份${NAME[view]}已經有作答紀錄，換題目會清除紀錄，確定嗎？`)) { e.target.value = ''; return; }
+  cmd('loadTest', { stage: view, text: await readCsv(f), name: f.name.replace(/\.csv$/i, '') }); e.target.value = '';
+};
+
+/* ---------- 自動連線（掃 QR 或重新整理） ---------- */
+if ($('code').value && $('pin').value) { cfg = { code: $('code').value, pin: $('pin').value }; connect(); }
+else if (saved) { cfg = saved; $('code').value = saved.code; $('pin').value = saved.pin; connect(); }
+</script>
+</body>
+</html>

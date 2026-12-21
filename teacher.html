@@ -192,6 +192,7 @@
   <div class="toolbar">
     <label class="switch" title="題目使用注音字體顯示"><input type="checkbox" id="zhuyin"> 注音</label>
     <button class="btn green" id="qrBtn">📱 加入 QR</button>
+    <button class="btn" id="remoteBtn" style="background:#7d5fd3">🎮 平板遙控</button>
     <button class="btn gray" id="wipeBtn" title="刪除所有學生、前測、遊戲、後測紀錄，開始新的一堂課">🧹 清除資料</button>
   </div>
 </header>
@@ -216,6 +217,19 @@
           </div>
           <div style="font-size:14px; color:var(--muted); margin-top:8px">學生網址（可修改，QR Code 會跟著更新）：</div>
           <input id="studentUrl" spellcheck="false">
+        </div>
+      </div>
+    </div>
+
+    <div class="card hidden" id="remoteCard" style="margin-top:0;margin-bottom:20px">
+      <div style="display:flex;gap:24px;align-items:center">
+        <div id="remoteQr" style="background:#fff;padding:10px;border-radius:14px;border:3px solid #cbbcf3;line-height:0"></div>
+        <div style="flex:1;font-size:20px;line-height:1.9">
+          <b style="font-size:24px;color:#7d5fd3">🎮 用平板當遙控器</b><br>
+          ① 用<b>老師自己的平板</b>掃左邊 QR Code（不要給學生掃）<br>
+          ② 就能在平板上按「發布題目」「公布答案」、開始／收卷前後測<br>
+          遙控密碼：<b id="remotePin" style="font-size:30px;letter-spacing:4px;color:#7d5fd3">----</b>
+          <span id="remoteCount" style="font-size:15px;color:var(--muted);margin-left:10px"></span>
         </div>
       </div>
     </div>
@@ -245,6 +259,7 @@
           <label class="switch" title="題目出完後，把有人答錯的題目再出一次"><input type="checkbox" id="retryOn" checked> 錯題再挑戰</label>
           <button class="btn orange" id="endBtn" style="margin-left:auto">🏆 結束遊戲與結算</button>
         </div>
+        <button class="btn" id="mainBtn" style="width:100%;font-size:26px;padding:14px;margin-bottom:12px;background:#e0336b">▶️ 發布第一題</button>
         <div class="status" id="status">📌 請先點選「📁 選擇遊戲題庫 (CSV)」載入題目。</div>
         <div id="qnum"></div>
         <div id="qtext" class="q-font">等待發布題目...</div>
@@ -408,7 +423,7 @@ function startPeer(useCode) {
     sessionStorage.setItem('mtw-code', code);
     $('code').textContent = $('code2').textContent = code;
     $('connDot').className = 'conn-dot ok';
-    renderQR();
+    renderQR(); renderRemoteCard();
   });
   peer.on('error', err => {
     console.warn('peer error', err.type, err);
@@ -435,12 +450,19 @@ function send(p, msg) { if (p.conn && p.conn.open) { try { p.conn.send(msg); } c
 function broadcast(msg) { players.forEach(p => send(p, msg)); }
 
 function markOffline(conn) {
+  if (remotes.delete(conn)) renderRemoteCard();
   players.forEach(p => { if (p.conn === conn) p.online = false; });
   renderSide(); renderTestView();
 }
 
 function onMessage(conn, msg) {
   if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'remote') {                       // 老師平板遙控器登入
+    if (String(msg.pin) !== remotePin) { conn.send({ type: 'remoteBad' }); return; }
+    remotes.add(conn); conn.send({ type: 'remoteOk' }); pushRemote(true); renderRemoteCard();
+    return;
+  }
+  if (msg.type === 'cmd') { if (remotes.has(conn)) remoteCmd(msg, conn); return; }
   if (msg.type === 'join') {
     const name = String(msg.name || '').trim().slice(0, 20);
     const team = msg.team === 'B' ? 'B' : 'A';
@@ -539,10 +561,10 @@ async function readFile(file) {
   catch { return new TextDecoder('big5').decode(buf); }   // Windows Excel 存的 CSV 常是 Big5
 }
 
-function loadGameBank(text, label) {
+function loadGameBank(text, label, force) {
   const { list, bad } = parseBank(text);
   if (!list.length) { alert('讀不到題目，請確認 CSV 格式：題目,選項A,選項B,選項C,選項D,解答'); return; }
-  if (qStats.length && !confirm('載入新題庫會清除目前的遊戲紀錄（前測、後測不受影響），確定嗎？')) return;
+  if (qStats.length && !force && !confirm('載入新題庫會清除目前的遊戲紀錄（前測、後測不受影響），確定嗎？')) return;
   questions = list; bankLabel = label;
   resetGame();
   setStatus(`✅ 題庫載入完成，共 ${list.length} 題！學生都加入後，按 <kbd>空白鍵</kbd> 發布第一題。` + badNote(bad));
@@ -659,11 +681,24 @@ window.addEventListener('keydown', e => {
   if (e.code !== 'Space' || (e.target.tagName === 'INPUT' && e.target.type === 'text')) return;
   if (stage !== 'game') return;
   e.preventDefault();
+  mainAction();
+});
+// 空白鍵、大螢幕上的按鈕、平板遙控器都呼叫這個
+function mainAction() {
   if ($('results').style.display === 'block') return;
   if (phase === 'noquiz') setStatus('📌 請先載入題庫（📁 選擇遊戲題庫 或 🧪 範例題庫）。');
   else if (phase === 'ready' || phase === 'revealed') nextQuestion();
   else if (phase === 'asking') reveal();
-});
+  syncControls();
+}
+function mainLabel() {
+  if (openTest()) return { text: `📝 ${STAGE_NAME[openTest()]}進行中`, off: true };
+  if (phase === 'noquiz') return { text: '📁 請先載入題庫', off: true };
+  if (phase === 'ready') return { text: '▶️ 發布第一題', off: false };
+  if (phase === 'asking') return { text: '✅ 公布答案', off: false };
+  if (phase === 'revealed') return qPos >= order.length - 1 && (retryAdded || !$('retryOn').checked) ? { text: '🏁 題目出完了', off: false } : { text: '▶️ 發布下一題', off: false };
+  return { text: '🏁 題目出完了', off: true };
+}
 
 /* =========================================================
    前測 / 後測
@@ -674,11 +709,11 @@ function sendTest(p, s) {
   send(p, { type: 'test', stage: s, title: STAGE_NAME[s], questions: testQs(s), done: arr.length, zhuyin: $('zhuyin').checked });
 }
 
-function loadTestBank(s, text, label) {
+function loadTestBank(s, text, label, force) {
   const t = tests[s];
   const { list, bad } = parseBank(text);
   if (!list.length) { alert('讀不到題目，請確認 CSV 格式：題目,選項A,選項B,選項C,選項D,解答,題型'); return; }
-  if (Object.keys(t.ans).length && !confirm(`這份${STAGE_NAME[s]}已經有作答紀錄，換題目會清除紀錄，確定嗎？`)) return;
+  if (Object.keys(t.ans).length && !force && !confirm(`這份${STAGE_NAME[s]}已經有作答紀錄，換題目會清除紀錄，確定嗎？`)) return;
   t.qs = list; t.label = label; t.ans = {}; t.status = 'idle';
   renderTestView();
   $('tvStatus').innerHTML = `✅ 已載入 ${list.length} 題。學生都加入後，按「▶️ 開始${STAGE_NAME[s]}」。` + badNote(bad);
@@ -690,26 +725,28 @@ $('testCsv').addEventListener('change', async e => {
 });
 $('testSample').onclick = () => loadTestBank(stage, SAMPLE_TEST[stage], `內建乘法${STAGE_NAME[stage]}卷`);
 
-$('testStart').onclick = () => {
-  const s = stage, t = tests[s];
-  if (!t.qs.length) { alert('請先載入題目'); return; }
+$('testStart').onclick = () => startTest(stage);
+function startTest(s, quiet) {
+  const t = tests[s];
+  if (!t.qs.length) { if (!quiet) alert('請先載入題目'); return; }
   const other = openTest();
-  if (other && other !== s) { alert(`${STAGE_NAME[other]}還在進行中，請先收卷。`); return; }
+  if (other && other !== s) { if (!quiet) alert(`${STAGE_NAME[other]}還在進行中，請先收卷。`); return; }
   if (phase === 'asking') reveal();
   t.status = 'open';
   $('joinCard').classList.add('hidden');
   players.forEach(p => sendTest(p, s));
   renderTestView(); renderBadges();
-};
-$('testStop').onclick = () => {
-  const s = stage, t = tests[s];
+}
+$('testStop').onclick = () => stopTest(stage);
+function stopTest(s, force) {
+  const t = tests[s];
   if (t.status !== 'open') return;
   const unfinished = [...players.values()].filter(p => (t.ans[p.id] || []).length < t.qs.length).length;
-  if (unfinished && !confirm(`還有 ${unfinished} 位學生沒寫完，確定要收卷嗎？（沒寫的題目算答錯）`)) return;
+  if (unfinished && !force && !confirm(`還有 ${unfinished} 位學生沒寫完，確定要收卷嗎？（沒寫的題目算答錯）`)) return;
   t.status = 'closed';
   broadcast({ type: 'testClosed', stage: s });
   renderTestView(); renderBadges();
-};
+}
 $('testReset').onclick = () => {
   const s = stage, t = tests[s];
   if (!confirm(`確定要清除${STAGE_NAME[s]}的所有作答紀錄嗎？`)) return;
@@ -1134,10 +1171,98 @@ $('wipeBtn').onclick = () => {
   if (!confirm('確定要清除所有資料嗎？\n\n會刪除：學生名單、前測、遊戲、後測的所有作答紀錄，以及成效報表。\n（題目不會被刪除，下次按內建卷或重新選 CSV 即可）\n\n建議先到「📈 成效報表」下載需要的資料。')) return;
   wiping = true;
   broadcast({ type: 'reset' });                 // 通知學生平板回到登入畫面
+  remotes.forEach(c => { try { c.send({ type: 'remoteReset' }); } catch (e) {} });
   localStorage.removeItem(SAVE_KEY);
   sessionStorage.removeItem('mtw-code');        // 換一組新的連線代碼
+  sessionStorage.removeItem('mtw-pin');
   setTimeout(() => location.reload(), 500);
 };
+
+
+/* =========================================================
+   平板遙控器（remote.html）
+   ========================================================= */
+const remotes = new Set();
+let remotePin = sessionStorage.getItem('mtw-pin') || String(Math.floor(1000 + Math.random() * 9000));
+sessionStorage.setItem('mtw-pin', remotePin);
+$('remotePin').textContent = remotePin;
+
+function remoteUrl() {
+  const base = $('studentUrl').value.trim();
+  if (!base) return '';
+  let url = base.replace(/student\.html.*$/i, 'remote.html');
+  if (!/remote\.html/.test(url)) url = url.replace(/\/?$/, '/remote.html');
+  url += '?code=' + code + '&pin=' + remotePin;
+  if (_pp.get('peerhost')) url += '&' + ['peerhost', 'peerport', 'peerpath', 'peersecure'].filter(k => _pp.get(k)).map(k => k + '=' + encodeURIComponent(_pp.get(k))).join('&');
+  return url;
+}
+function renderRemoteCard() {
+  $('remoteCount').textContent = remotes.size ? `（已連線 ${remotes.size} 台遙控器）` : '';
+  const url = remoteUrl();
+  if (!url || !window.qrcode) { $('remoteQr').innerHTML = '<div style="width:180px;line-height:1.5;padding:16px;font-size:14px">請先在「📱 加入 QR」填好學生網址</div>'; return; }
+  const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+  $('remoteQr').innerHTML = qr.createImgTag(5, 0);
+}
+$('remoteBtn').onclick = () => { $('remoteCard').classList.toggle('hidden'); renderRemoteCard(); };
+$('mainBtn').onclick = () => mainAction();
+
+function remoteState() {
+  const q = qPos >= 0 && questions.length ? currentQ() : null;
+  const all = [...players.values()];
+  const tinfo = s => { const t = tests[s]; return { status: t.status, label: t.label, n: t.qs.length,
+    done: all.filter(p => (t.ans[p.id] || []).length >= t.qs.length && t.qs.length).length,
+    took: all.filter(p => (t.ans[p.id] || []).length).length,
+    people: all.map(p => ({ name: p.name, team: p.team, online: p.online, n: (t.ans[p.id] || []).length })) }; };
+  const showQ = phase === 'asking' || phase === 'revealed';
+  return {
+    type: 'rstate', code, stage, phase, main: mainLabel(), status: $('status').textContent.replace(/按\s*空白鍵/g, '按上方大按鈕'),
+    bank: questions.length ? `${bankLabel}（${questions.length} 題）` : '',
+    qnum: $('qnum').textContent, q: showQ && q ? { text: plain(q.text), options: Object.fromEntries(Object.entries(q.options).map(([k, v]) => [k, plain(v)])), answer: q.answer, counts: qStats[qPos] ? qStats[qPos].counts : {} } : null,
+    answered: curAnswers.size, total: all.filter(p => p.online || curAnswers.has(p.id)).length,
+    pending: showQ ? all.filter(p => !curAnswers.has(p.id)).map(p => p.name) : [],
+    cheer: showQ ? all.filter(p => p.history[qPos] && !p.history[qPos].correct).map(p => p.name) : [],
+    power: { A: Math.round(power.A), B: Math.round(power.B) },
+    teams: { A: all.filter(p => p.team === 'A').length, B: all.filter(p => p.team === 'B').length },
+    results: $('results').style.display === 'block', zhuyin: $('zhuyin').checked,
+    qrShown: !$('joinCard').classList.contains('hidden'),
+    tests: { pre: tinfo('pre'), post: tinfo('post') }
+  };
+}
+let lastPush = '';
+function pushRemote(force) {
+  if (!remotes.size) return;
+  const st = JSON.stringify(remoteState());
+  if (!force && st === lastPush) return;
+  lastPush = st;
+  const obj = JSON.parse(st);
+  remotes.forEach(c => { if (c.open) { try { c.send(obj); } catch (e) {} } });
+}
+function syncControls() {
+  const m = mainLabel();
+  $('mainBtn').textContent = m.text; $('mainBtn').disabled = m.off;
+  pushRemote();
+}
+setInterval(syncControls, 500);
+
+function remoteCmd(m, conn) {
+  const s = m.stage === 'pre' || m.stage === 'post' ? m.stage : null;
+  switch (m.action) {
+    case 'main': if (stage !== 'game') switchStage('game'); mainAction(); break;
+    case 'stage': if (['pre', 'game', 'post', 'report'].includes(m.stage)) { $('results').style.display = 'none'; switchStage(m.stage); } break;
+    case 'sampleGame': if (stage !== 'game') switchStage('game'); loadGameBank(SAMPLE_CSV, '範例題庫', true); break;
+    case 'loadGame': if (stage !== 'game') switchStage('game'); loadGameBank(String(m.text || ''), String(m.name || '題庫').slice(0, 40), true); break;
+    case 'sampleTest': if (s) { switchStage(s); loadTestBank(s, SAMPLE_TEST[s], `內建乘法${STAGE_NAME[s]}卷`, true); } break;
+    case 'loadTest': if (s) { switchStage(s); loadTestBank(s, String(m.text || ''), String(m.name || '測驗').slice(0, 40), true); } break;
+    case 'testStart': if (s) { switchStage(s); startTest(s, true); } break;
+    case 'testStop': if (s) { switchStage(s); stopTest(s, true); } break;
+    case 'end': if (stage !== 'game') switchStage('game'); $('endBtn').click(); break;
+    case 'closeResults': $('results').style.display = 'none'; break;
+    case 'newGame': $('newGame').click(); break;
+    case 'qr': $('joinCard').classList.toggle('hidden'); break;
+    case 'zhuyin': $('zhuyin').checked = !!m.on; $('zhuyin').dispatchEvent(new Event('change')); break;
+  }
+  pushRemote(true);
+}
 
 /* ---------- 啟動 ---------- */
 function showLibError() {
