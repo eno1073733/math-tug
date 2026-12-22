@@ -15,7 +15,15 @@
          background: #fff8e1; text-align: center; transition: background-color .4s; -webkit-tap-highlight-color: transparent; }
   body.right { background: #c8e6c9; } body.wrong { background: #ffcdd2; }
   @font-face { font-family: 'BpmfLocal'; src: url('lib/bpmf-iansui-subset.woff2') format('woff2'); font-display: swap; }
-  .zhuyin .q-font { font-family: 'BpmfLocal', 'Bpmf Iansui', "微軟正黑體", sans-serif; }
+  .zhuyin .q-font, body.zhuyin, .zhuyin input, .zhuyin button { font-family: 'BpmfLocal', 'Bpmf Iansui', "微軟正黑體", sans-serif; }
+  .zhuyin .box { max-width: 560px; }
+  .zhuyin #msg, .zhuyin .me { line-height: 1.9; }
+  /* 注音開關 */
+  .zy { display: inline-flex; align-items: center; gap: 6px; border: 2px solid #ffcc80; border-radius: 999px; padding: 4px 12px 4px 6px; font-size: 16px; font-weight: bold; color: #8a6a3a; background: #fffdf5; cursor: pointer; user-select: none; }
+  .zy i { width: 34px; height: 20px; border-radius: 10px; background: #ccc; position: relative; transition: .2s; }
+  .zy i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: .2s; }
+  .zhuyin .zy i { background: #f57c00; } .zhuyin .zy i::after { left: 16px; }
+  #login .zy { float: right; margin: -8px -8px 0 0; }
   .box { max-width: 480px; margin: 0 auto; background: #fff; padding: 24px; border-radius: 22px; border: 3px solid #ffe082; box-shadow: 0 8px 18px rgba(0,0,0,.12); }
   h2 { color: #f57c00; font-size: 28px; margin: 4px 0 16px; }
   input { width: 100%; padding: 14px; margin: 8px 0; border: 2px solid #ffcc80; border-radius: 12px; font-size: 20px; outline: none; font-family: inherit; }
@@ -56,7 +64,8 @@
 <body>
 
 <div class="box" id="login">
-  <h2>🎮 數學拔河登入</h2>
+  <span class="zy" id="zyLogin" role="switch"><i></i>注音</span>
+  <h2 style="clear:both">🎮 數學拔河登入</h2>
   <input id="code" inputmode="numeric" maxlength="5" placeholder="連線代碼（5 碼數字）" autocomplete="off">
   <input id="name" maxlength="20" placeholder="輸入姓名或綽號" autocomplete="off">
   <div class="teams">
@@ -68,7 +77,7 @@
 </div>
 
 <div class="box" id="game">
-  <div class="me"><span id="meName"></span><span><span class="dot" id="dot"></span><span id="netText">已連線</span></span></div>
+  <div class="me"><span id="meName"></span><span><span class="zy" id="zyGame" role="switch" style="font-size:14px;margin-right:8px"><i></i>注音</span><span class="dot" id="dot"></span><span id="netText">已連線</span></span></div>
   <div id="stage"></div>
 </div>
 
@@ -84,6 +93,47 @@ const plain = s => String(s).replace(/\{\d\}/g, '');
 const zt = (raw, pre = '') => `<span class="zt" data-raw="${esc(raw)}" data-pre="${esc(pre)}">${esc(pre + zf(raw))}</span>`;
 function refreshZ() { document.querySelectorAll('.zt').forEach(el => { el.textContent = el.dataset.pre + zf(el.dataset.raw); }); }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- 整個畫面加注音（按鈕、提示、回饋都標，不只題目） ---------- */
+const zyOn = () => document.body.classList.contains('zhuyin');
+const ZY_ORIG = new WeakMap(), ZY_OUT = new WeakMap();
+function zyNode(n) {
+  if (n.nodeType !== 3 || !window.zhuyinFix || !/[\u4E00-\u9FFF]/.test(n.nodeValue)) return;
+  const p = n.parentElement;
+  if (!p || p.closest('.zt, script, style')) return;          // 題目文字另外處理
+  if (ZY_OUT.get(n) === n.nodeValue) return;                   // 已經處理過
+  const orig = n.nodeValue, out = zhuyinFix(orig);
+  ZY_ORIG.set(n, orig); ZY_OUT.set(n, out);
+  if (out !== orig) n.nodeValue = out;
+}
+function zyWalk(root, on) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) {
+    if (on) zyNode(n);
+    else if (ZY_ORIG.has(n) && ZY_OUT.get(n) === n.nodeValue) { n.nodeValue = ZY_ORIG.get(n); ZY_OUT.delete(n); }
+  }
+  document.querySelectorAll('input[placeholder]').forEach(el => {
+    if (!el.dataset.ph) el.dataset.ph = el.placeholder;
+    el.placeholder = on && window.zhuyinFix ? zhuyinFix(el.dataset.ph) : el.dataset.ph;
+  });
+}
+function setZhuyin(on) {
+  on = !!on;
+  if (on === zyOn() && document.body.dataset.zyInit) return;
+  document.body.dataset.zyInit = 1;
+  document.body.classList.toggle('zhuyin', on);
+  zyWalk(document.body, on); refreshZ();
+}
+new MutationObserver(ms => {
+  if (!zyOn()) return;
+  for (const m of ms) {
+    if (m.type === 'characterData') zyNode(m.target);
+    else m.addedNodes.forEach(n => n.nodeType === 3 ? zyNode(n) : n.nodeType === 1 && zyWalk(n, true));
+  }
+}).observe(document.body, { childList: true, subtree: true, characterData: true });
+// 學生自己也能開關（預設開）；老師在大螢幕切換注音時，會跟著老師的設定
+['zyLogin', 'zyGame'].forEach(id => $(id).onclick = () => { const on = !zyOn(); localStorage.setItem('mtw-zy', on ? '1' : '0'); setZhuyin(on); });
+setZhuyin(localStorage.getItem('mtw-zy') !== '0');
 
 // 每台裝置固定一個 id，重新整理或斷線後回來，成績不會不見
 let myId = localStorage.getItem('mtw-id');
@@ -172,6 +222,7 @@ function onMessage(m) {
       $('login').style.display = 'none'; $('game').style.display = 'block';
       $('meName').textContent = (m.team === 'A' ? '🐻 ' : '🐰 ') + m.name;
       setNet(true);
+      if (m.zhuyin !== undefined) setZhuyin(m.zhuyin);
       if (curQid === null) showWait();
       break;
     case 'reset':
@@ -190,7 +241,7 @@ function onMessage(m) {
       $('goBtn').disabled = false; showMsg(m.reason, true);
       break;
     case 'wait': if (test) break; curQid = null; showWait(); break;
-    case 'zhuyin': document.body.classList.toggle('zhuyin', m.on); refreshZ(); break;
+    case 'zhuyin': setZhuyin(m.on); break;
     case 'question': test = null; showQuestion(m); break;
     case 'test': startTest(m); break;
     case 'testAck': break;
@@ -221,7 +272,7 @@ function onMessage(m) {
 let test = null;
 function startTest(m) {
   curQid = 'test'; clearMood();
-  document.body.classList.toggle('zhuyin', !!m.zhuyin);
+  setZhuyin(m.zhuyin);
   test = { stage: m.stage, title: m.title, qs: m.questions, idx: m.done };
   if (m.done === 0) {
     setStage(`<div style="font-size:70px">📝</div><div style="font-size:28px;font-weight:bold;margin:6px 0">${esc(m.title)}</div>
@@ -263,7 +314,7 @@ function showWait() {
 
 function showQuestion(q) {
   curQid = q.qid; clearMood();
-  document.body.classList.toggle('zhuyin', !!q.zhuyin);
+  setZhuyin(q.zhuyin);
   setStage(`<div id="qnum">${q.retry ? '🔁 錯題再挑戰' : `第 ${q.num} 題`}</div>
     <div id="qtext" class="q-font">${zt(q.text)}</div>
     <div id="opts">${Object.entries(q.options).map(([k, v]) => `<button class="opt q-font" data-k="${k}">${zt(v, k + '. ')}</button>`).join('')}</div>

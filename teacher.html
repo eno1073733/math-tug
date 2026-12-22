@@ -479,7 +479,7 @@ function onMessage(conn, msg) {
     else { p.name = name; if (!p.answered) p.team = team; }   // 遊戲中作答過就不能換隊
     if (p.conn && p.conn !== conn) { try { p.conn.close(); } catch (e) {} }
     p.conn = conn; p.online = true;
-    send(p, { type: 'welcome', name: p.name, team: p.team, code });
+    send(p, { type: 'welcome', name: p.name, team: p.team, code, zhuyin: $('zhuyin').checked });
     const ot = openTest();
     if (ot) sendTest(p, ot);
     else if (phase === 'asking') sendQuestion(p);
